@@ -20,6 +20,12 @@
           📡 演示模式
         </button>
         <button
+          :class="['btn', { active: showBasemap }]"
+          @click="toggleBasemap"
+        >
+          🗺️ 底图
+        </button>
+        <button
           v-if="mode === 'planning' && allRoutes.length > 0"
           class="btn btn-danger"
           @click="clearRoute"
@@ -59,7 +65,7 @@
     <!-- 信息面板 -->
     <div class="info-panel tech-border">
       <div class="mode-info">
-        <h3>{{ mode === "planning" ? "📍 规划模式" : "📡 演示模式" }}</h3>
+        <h3>{{ mode === "planning" ? "📍 规划模式" : "" }}</h3>
         <p v-if="mode === 'planning'">
           左键点击地图（可点击建筑物）设置起点和终点<br />
           每次完成一条航线后可继续规划新航线<br />
@@ -67,10 +73,9 @@
           右键点击空白处取消当前规划<br />
           航线到达终点后15秒自动清除
         </p>
-        <p v-else>
-          展示预设低空航路网络及无人机飞行动画<br />
-          可通过左下角图层面板控制各层航路显示
-        </p>
+        <!-- 📡 演示模式 展示预设低空航路网络及无人机飞行动画<br />
+        可通过左下角图层面板控制各层航路显示 -->
+        <p v-else></p>
       </div>
 
       <div v-if="mode === 'planning'" class="route-info">
@@ -169,7 +174,6 @@
         </div>
       </div>
     </div>
-
   </div>
 </template>
 
@@ -186,6 +190,10 @@ let viewer = null;
 let handler = null;
 const loadingError = ref(null);
 const isLoading = ref(true);
+
+// 底图控制
+const showBasemap = ref(true);
+let basemapLayer = null;
 
 // 状态
 const mode = ref("planning"); // 'planning' 或 'demo'
@@ -263,6 +271,18 @@ const initCesium = async () => {
 
     addLog("Cesium Viewer 创建成功！", "success");
 
+    // 替换默认影像为 CartoDB Positron 灰色简化底图
+    viewer.imageryLayers.removeAll();
+    basemapLayer = viewer.imageryLayers.addImageryProvider(
+      new Cesium.UrlTemplateImageryProvider({
+        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        subdomains: "abcd",
+        maximumLevel: 19,
+        credit: "© OpenStreetMap contributors, © CARTO",
+      }),
+    );
+    addLog("CartoDB Positron 灰色底图已加载", "success");
+
     // 场景配置
     viewer.scene.globe.enableLighting = false;
     // 强制地形加载高精度瓦片，确保与建筑底部高度匹配
@@ -294,8 +314,7 @@ const initCesium = async () => {
       );
       viewer.scene.primitives.add(localTileset);
 
-      // 本地模型加载成功后隐藏底图，避免遮挡建筑
-      viewer.scene.globe.show = false;
+      // 本地模型加载成功，保留底图；隐藏天空/大气效果
       viewer.scene.skyAtmosphere.show = false;
       viewer.scene.skyBox.show = false;
       viewer.scene.sun.show = false;
@@ -405,26 +424,9 @@ const addCityGroundEffect = () => {
   // 网格间距（度），约1km
   const step = 0.01;
 
-  // ① 深色地面底板
-  viewer.entities.add({
-    rectangle: {
-      coordinates: Cesium.Rectangle.fromDegrees(
-        cx - range,
-        cy - range,
-        cx + range,
-        cy + range,
-      ),
-      material: new Cesium.ColorMaterialProperty(
-        Cesium.Color.fromCssColorString("#050d1f").withAlpha(1.0),
-      ),
-      height: 0,
-      classificationType: Cesium.ClassificationType.TERRAIN,
-    },
-  });
-
-  // ② 主网格线（细线，低透明度）
+  // ① 主网格线（细线）
   const gridMat = new Cesium.PolylineMaterialAppearance();
-  const gridColor = Cesium.Color.fromCssColorString("#0d3060").withAlpha(0.5);
+  const gridColor = Cesium.Color.fromCssColorString("#2980b9").withAlpha(0.75);
 
   for (let lon = cx - range; lon <= cx + range + 0.001; lon += step) {
     const snapped = Math.round(lon / step) * step;
@@ -438,7 +440,7 @@ const addCityGroundEffect = () => {
           cy + range,
           1,
         ]),
-        width: 1,
+        width: 1.5,
         material: gridColor,
         clampToGround: false,
       },
@@ -456,7 +458,7 @@ const addCityGroundEffect = () => {
           snapped,
           1,
         ]),
-        width: 1,
+        width: 1.5,
         material: gridColor,
         clampToGround: false,
       },
@@ -465,7 +467,7 @@ const addCityGroundEffect = () => {
 
   // ③ 粗网格线（每10格一条高亮线）
   const majorStep = step * 10;
-  const majorColor = Cesium.Color.fromCssColorString("#1a5276").withAlpha(0.7);
+  const majorColor = Cesium.Color.fromCssColorString("#1a6faa").withAlpha(0.95);
 
   for (let lon = cx - range; lon <= cx + range + 0.001; lon += majorStep) {
     const snapped = Math.round(lon / majorStep) * majorStep;
@@ -479,7 +481,7 @@ const addCityGroundEffect = () => {
           cy + range,
           2,
         ]),
-        width: 2,
+        width: 3,
         material: majorColor,
         clampToGround: false,
       },
@@ -497,7 +499,7 @@ const addCityGroundEffect = () => {
           snapped,
           2,
         ]),
-        width: 2,
+        width: 3,
         material: majorColor,
         clampToGround: false,
       },
@@ -505,7 +507,7 @@ const addCityGroundEffect = () => {
   }
 
   // ④ 边缘渐变光晕（四条外框发光线）
-  const glowColor = Cesium.Color.fromCssColorString("#00c6ff").withAlpha(0.4);
+  const glowColor = Cesium.Color.fromCssColorString("#00aaff").withAlpha(0.8);
   const bounds = [
     [cx - range, cy - range, cx + range, cy - range], // 南
     [cx - range, cy + range, cx + range, cy + range], // 北
@@ -523,9 +525,9 @@ const addCityGroundEffect = () => {
           y2,
           2,
         ]),
-        width: 3,
+        width: 5,
         material: new Cesium.PolylineGlowMaterialProperty({
-          glowPower: 0.3,
+          glowPower: 0.5,
           color: glowColor,
         }),
         clampToGround: false,
@@ -533,7 +535,6 @@ const addCityGroundEffect = () => {
     });
   }
 };
-
 
 // 加载预设航路图层（hanyang2 数据）
 const loadRouteLayers = async () => {
@@ -619,6 +620,18 @@ const toggleRouteLayer = (layerName) => {
   routeLayersVisible.value[layerName] = visible;
   const entities = routeLayerEntities[layerName] || [];
   entities.forEach((e) => (e.show = visible));
+};
+
+// 切换底图显示
+const toggleBasemap = () => {
+  showBasemap.value = !showBasemap.value;
+  if (basemapLayer) {
+    basemapLayer.show = showBasemap.value;
+  }
+  // 同步控制 globe 可见性
+  if (viewer) {
+    viewer.scene.globe.show = showBasemap.value;
+  }
 };
 
 // 切换所有航路图层
@@ -1127,10 +1140,7 @@ const startDemo = async () => {
   demoInterval = setInterval(() => {
     activeDrones.value.forEach((d) => {
       d.speed = (12 + Math.random() * 8).toFixed(1);
-      d.battery = Math.max(
-        20,
-        d.battery - (Math.random() > 0.7 ? 1 : 0),
-      );
+      d.battery = Math.max(20, d.battery - (Math.random() > 0.7 ? 1 : 0));
       d.signal = Math.min(
         100,
         Math.max(75, d.signal + Math.floor(Math.random() * 5 - 2)),
@@ -1273,7 +1283,6 @@ const formatCoord = (point) => {
   const heightStr = point.height ? ` ${point.height.toFixed(0)}m` : "";
   return `${point.longitude.toFixed(4)}°E, ${point.latitude.toFixed(4)}°N${heightStr}`;
 };
-
 
 onMounted(() => {
   addLog("组件已挂载，准备初始化");
