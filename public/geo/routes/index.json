@@ -1,0 +1,143 @@
+{
+  "description": "汉阳低空航路数据",
+  "crs": "EPSG:4326 (WGS 84)",
+  "source": "hanyang2 Shapefiles (UTM Zone 49N)",
+  "layers": [
+    {
+      "file": "layer1_l1_ns.json",
+      "name": "layer1_l1_ns",
+      "label": "第1层 北→南 (100m)",
+      "color": "#4FC3F7",
+      "height": 100,
+      "type": "layer",
+      "layerNum": 1,
+      "direction": "ns"
+    },
+    {
+      "file": "layer1_l1_sn.json",
+      "name": "layer1_l1_sn",
+      "label": "第1层 南→北 (100m)",
+      "color": "#4FC3F7",
+      "height": 100,
+      "type": "layer",
+      "layerNum": 1,
+      "direction": "sn"
+    },
+    {
+      "file": "layer2_l2_ew.json",
+      "name": "layer2_l2_ew",
+      "label": "第2层 东→西 (200m)",
+      "color": "#29B6F6",
+      "height": 200,
+      "type": "layer",
+      "layerNum": 2,
+      "direction": "ew"
+    },
+    {
+      "file": "layer2_l2_we.json",
+      "name": "layer2_l2_we",
+      "label": "第2层 西→东 (200m)",
+      "color": "#29B6F6",
+      "height": 200,
+      "type": "layer",
+      "layerNum": 2,
+      "direction": "we"
+    },
+    {
+      "file": "layer3_l3_ns.json",
+      "name": "layer3_l3_ns",
+      "label": "第3层 北→南 (400m)",
+      "color": "#039BE5",
+      "height": 400,
+      "type": "layer",
+      "layerNum": 3,
+      "direction": "ns"
+    },
+    {
+      "file": "layer3_l3_sn.json",
+      "name": "layer3_l3_sn",
+      "label": "第3层 南→北 (400m)",
+      "color": "#039BE5",
+      "height": 400,
+      "type": "layer",
+      "layerNum": 3,
+      "direction": "sn"
+    },
+    {
+      "file": "layer4_l4_ew.json",
+      "name": "layer4_l4_ew",
+      "label": "第4层 东→西 (500m)",
+      "color": "#0277BD",
+      "height": 500,
+      "type": "layer",
+      "layerNum": 4,
+      "direction": "ew"
+    },
+    {
+      "file": "layer4_l4_we.json",
+      "name": "layer4_l4_we",
+      "label": "第4层 西→东 (500m)",
+      "color": "#0277BD",
+      "height": 500,
+      "type": "layer",
+      "layerNum": 4,
+      "direction": "we"
+    },
+    {
+      "file": "layer5_l5_ns.json",
+      "name": "layer5_l5_ns",
+      "label": "第5层 北→南 (700m)",
+      "color": "#01579B",
+      "height": 700,
+      "type": "layer",
+      "layerNum": 5,
+      "direction": "ns"
+    },
+    {
+      "file": "layer5_l5_sn.json",
+      "name": "layer5_l5_sn",
+      "label": "第5层 南→北 (700m)",
+      "color": "#01579B",
+      "height": 700,
+      "type": "layer",
+      "layerNum": 5,
+      "direction": "sn"
+    },
+    {
+      "file": "layer6_l6_ew.json",
+      "name": "layer6_l6_ew",
+      "label": "第6层 东→西 (800m)",
+      "color": "#002F6C",
+      "height": 800,
+      "type": "layer",
+      "layerNum": 6,
+      "direction": "ew"
+    },
+    {
+      "file": "layer6_l6_we.json",
+      "name": "layer6_l6_we",
+      "label": "第6层 西→东 (800m)",
+      "color": "#002F6C",
+      "height": 800,
+      "type": "layer",
+      "layerNum": 6,
+      "direction": "we"
+    },
+    {
+      "file": "main_route_sn.json",
+      "name": "main_route_sn",
+      "label": "主航路 (南→北)",
+      "color": "#FF6B35",
+      "height": 120,
+      "type": "main"
+    },
+    {
+      "file": "main_route_we.json",
+      "name": "main_route_we",
+      "label": "主航路 (西→东)",
+      "color": "#00D4FF",
+      "height": 120,
+      "type": "main"
+    }
+  ]
+}

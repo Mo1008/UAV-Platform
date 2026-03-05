@@ -1,0 +1,281 @@
+{
+  "timestamp": "2026-02-12T10:30:00Z",
+  "drones": [
+    {
+      "id": "UAV-1001",
+      "name": "长江大桥巡检-01",
+      "status": "flying",
+      "battery": 85,
+      "signal": 95,
+      "speed": 12.5,
+      "altitude": 150,
+      "heading": 45,
+      "trajectory": [
+        {
+          "longitude": 114.2800,
+          "latitude": 30.5500,
+          "altitude": 120,
+          "timestamp": "2026-02-12T10:25:00Z"
+        },
+        {
+          "longitude": 114.2850,
+          "latitude": 30.5520,
+          "altitude": 135,
+          "timestamp": "2026-02-12T10:26:00Z"
+        },
+        {
+          "longitude": 114.2900,
+          "latitude": 30.5540,
+          "altitude": 150,
+          "timestamp": "2026-02-12T10:27:00Z"
+        },
+        {
+          "longitude": 114.2950,
+          "latitude": 30.5560,
+          "altitude": 155,
+          "timestamp": "2026-02-12T10:28:00Z"
+        },
+        {
+          "longitude": 114.3000,
+          "latitude": 30.5580,
+          "altitude": 150,
+          "timestamp": "2026-02-12T10:29:00Z"
+        },
+        {
+          "longitude": 114.3050,
+          "latitude": 30.5600,
+          "altitude": 145,
+          "timestamp": "2026-02-12T10:30:00Z"
+        }
+      ],
+      "mission": {
+        "id": "MISSION-001",
+        "type": "inspection",
+        "startTime": "2026-02-12T10:25:00Z",
+        "estimatedEndTime": "2026-02-12T11:00:00Z",
+        "progress": 45
+      }
+    },
+    {
+      "id": "UAV-1002",
+      "name": "东湖监测-02",
+      "status": "flying",
+      "battery": 72,
+      "signal": 92,
+      "speed": 10.8,
+      "altitude": 180,
+      "heading": 120,
+      "trajectory": [
+        {
+          "longitude": 114.3800,
+          "latitude": 30.5600,
+          "altitude": 160,
+          "timestamp": "2026-02-12T10:20:00Z"
+        },
+        {
+          "longitude": 114.3850,
+          "latitude": 30.5650,
+          "altitude": 170,
+          "timestamp": "2026-02-12T10:22:00Z"
+        },
+        {
+          "longitude": 114.3900,
+          "latitude": 30.5700,
+          "altitude": 180,
+          "timestamp": "2026-02-12T10:24:00Z"
+        },
+        {
+          "longitude": 114.3950,
+          "latitude": 30.5750,
+          "altitude": 185,
+          "timestamp": "2026-02-12T10:26:00Z"
+        },
+        {
+          "longitude": 114.4000,
+          "latitude": 30.5800,
+          "altitude": 180,
+          "timestamp": "2026-02-12T10:28:00Z"
+        },
+        {
+          "longitude": 114.4050,
+          "latitude": 30.5850,
+          "altitude": 175,
+          "timestamp": "2026-02-12T10:30:00Z"
+        }
+      ],
+      "mission": {
+        "id": "MISSION-002",
+        "type": "monitoring",
+        "startTime": "2026-02-12T10:20:00Z",
+        "estimatedEndTime": "2026-02-12T11:30:00Z",
+        "progress": 67
+      }
+    },
+    {
+      "id": "UAV-1003",
+      "name": "光谷交通监控-03",
+      "status": "flying",
+      "battery": 91,
+      "signal": 98,
+      "speed": 15.2,
+      "altitude": 200,
+      "heading": 270,
+      "trajectory": [
+        {
+          "longitude": 114.4200,
+          "latitude": 30.4800,
+          "altitude": 180,
+          "timestamp": "2026-02-12T10:15:00Z"
+        },
+        {
+          "longitude": 114.4250,
+          "latitude": 30.4850,
+          "altitude": 190,
+          "timestamp": "2026-02-12T10:18:00Z"
+        },
+        {
+          "longitude": 114.4300,
+          "latitude": 30.4900,
+          "altitude": 200,
+          "timestamp": "2026-02-12T10:21:00Z"
+        },
+        {
+          "longitude": 114.4350,
+          "latitude": 30.4950,
+          "altitude": 205,
+          "timestamp": "2026-02-12T10:24:00Z"
+        },
+        {
+          "longitude": 114.4400,
+          "latitude": 30.5000,
+          "altitude": 200,
+          "timestamp": "2026-02-12T10:27:00Z"
+        },
+        {
+          "longitude": 114.4450,
+          "latitude": 30.5050,
+          "altitude": 195,
+          "timestamp": "2026-02-12T10:30:00Z"
+        }
+      ],
+      "mission": {
+        "id": "MISSION-003",
+        "type": "traffic_monitoring",
+        "startTime": "2026-02-12T10:15:00Z",
+        "estimatedEndTime": "2026-02-12T12:00:00Z",
+        "progress": 35
+      }
+    },
+    {
+      "id": "UAV-1004",
+      "name": "江滩巡逻-04",
+      "status": "standby",
+      "battery": 100,
+      "signal": 100,
+      "speed": 0,
+      "altitude": 0,
+      "heading": 0,
+      "trajectory": [
+        {
+          "longitude": 114.2650,
+          "latitude": 30.5850,
+          "altitude": 0,
+          "timestamp": "2026-02-12T10:30:00Z"
+        }
+      ],
+      "mission": null
+    },
+    {
+      "id": "UAV-1005",
+      "name": "黄鹤楼航拍-05",
+      "status": "flying",
+      "battery": 68,
+      "signal": 89,
+      "speed": 8.5,
+      "altitude": 120,
+      "heading": 180,
+      "trajectory": [
+        {
+          "longitude": 114.2950,
+          "latitude": 30.5400,
+          "altitude": 100,
+          "timestamp": "2026-02-12T10:10:00Z"
+        },
+        {
+          "longitude": 114.2960,
+          "latitude": 30.5420,
+          "altitude": 105,
+          "timestamp": "2026-02-12T10:15:00Z"
+        },
+        {
+          "longitude": 114.2970,
+          "latitude": 30.5440,
+          "altitude": 110,
+          "timestamp": "2026-02-12T10:20:00Z"
+        },
+        {
+          "longitude": 114.2980,
+          "latitude": 30.5460,
+          "altitude": 115,
+          "timestamp": "2026-02-12T10:25:00Z"
+        },
+        {
+          "longitude": 114.2990,
+          "latitude": 30.5480,
+          "altitude": 120,
+          "timestamp": "2026-02-12T10:30:00Z"
+        }
+      ],
+      "mission": {
+        "id": "MISSION-005",
+        "type": "aerial_photography",
+        "startTime": "2026-02-12T10:10:00Z",
+        "estimatedEndTime": "2026-02-12T10:50:00Z",
+        "progress": 78
+      }
+    }
+  ],
+  "statistics": {
+    "totalDrones": 1250,
+    "onlineDrones": 1186,
+    "flyingDrones": 847,
+    "standbyDrones": 339,
+    "maintenanceDrones": 64,
+    "onlineRate": 94.9
+  },
+  "alerts": [
+    {
+      "id": "ALERT-001",
+      "droneId": "UAV-1002",
+      "type": "battery_low",
+      "severity": "warning",
+      "message": "电量低于 75%，建议准备返航",
+      "timestamp": "2026-02-12T10:28:00Z"
+    },
+    {
+      "id": "ALERT-002",
+      "droneId": "UAV-1005",
+      "type": "battery_critical",
+      "severity": "error",
+      "message": "电量低于 70%，即将强制返航",
+      "timestamp": "2026-02-12T10:29:30Z"
+    },
+    {
+      "id": "ALERT-003",
+      "droneId": "UAV-1001",
+      "type": "obstacle_detected",
+      "severity": "warning",
+      "message": "检测到前方障碍物，自动避障系统已启动",
+      "timestamp": "2026-02-12T10:27:15Z"
+    }
+  ],
+  "weather": {
+    "location": "武汉市",
+    "temperature": 15,
+    "humidity": 65,
+    "windSpeed": 3.5,
+    "windDirection": "东北",
+    "visibility": 10,
+    "condition": "晴"
+  }
+}
