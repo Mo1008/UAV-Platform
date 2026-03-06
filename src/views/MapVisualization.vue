@@ -271,17 +271,17 @@ const initCesium = async () => {
 
     addLog("Cesium Viewer 创建成功！", "success");
 
-    // 替换默认影像为 CartoDB Positron 灰色简化底图
+    // 替换默认影像为 CartoDB Dark Matter 暗色底图
     viewer.imageryLayers.removeAll();
     basemapLayer = viewer.imageryLayers.addImageryProvider(
       new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png",
+        url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
         subdomains: "abcd",
         maximumLevel: 19,
         credit: "© OpenStreetMap contributors, © CARTO",
       }),
     );
-    addLog("CartoDB Positron 灰色底图已加载", "success");
+    addLog("CartoDB Dark Matter 暗色底图已加载", "success");
 
     // 场景配置
     viewer.scene.globe.enableLighting = false;
@@ -319,7 +319,7 @@ const initCesium = async () => {
       viewer.scene.skyBox.show = false;
       viewer.scene.sun.show = false;
       viewer.scene.moon.show = false;
-      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#080c24");
+      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#888888");
 
       // 添加地面效果
       addCityGroundEffect();
@@ -1315,7 +1315,7 @@ onUnmounted(() => {
   width: 100%;
   height: 100vh;
   position: relative;
-  background: #000;
+  background: #888888;
 }
 
 .control-bar {
