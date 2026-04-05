@@ -118,24 +118,31 @@
       </div>
 
       <div v-else class="drone-list">
-        <h4>飞行无人机 ({{ activeDrones.length }})</h4>
-        <div class="drone-item" v-for="drone in activeDrones" :key="drone.id">
-          <div class="drone-header">
-            <span class="drone-id">{{ drone.id }}</span>
-            <span :class="['drone-status', drone.status]">
-              {{ drone.status === "flying" ? "飞行中" : "待命" }}
-            </span>
-          </div>
-          <div class="drone-info-row">
-            <span>速度: {{ drone.speed }} m/s</span>
-            <span>高度: {{ drone.altitude }} m</span>
-          </div>
-          <div class="drone-info-row">
-            <span>电量: {{ drone.battery }}%</span>
-            <span>信号: {{ drone.signal }}%</span>
-          </div>
-          <div v-if="drone.layer" class="drone-info-row">
-            <span>航路: {{ drone.layer }}</span>
+        <div class="drone-list-header">
+          <h4>飞行无人机 ({{ activeDrones.length }})</h4>
+          <button class="btn-collapse" @click="droneListCollapsed = !droneListCollapsed" :title="droneListCollapsed ? '展开' : '折叠'">
+            {{ droneListCollapsed ? '▼' : '▲' }}
+          </button>
+        </div>
+        <div class="collapsible-body" :class="{ collapsed: droneListCollapsed }">
+          <div class="drone-item" v-for="drone in activeDrones" :key="drone.id">
+            <div class="drone-header">
+              <span class="drone-id">{{ drone.id }}</span>
+              <span :class="['drone-status', drone.status]">
+                {{ drone.status === "flying" ? "飞行中" : "待命" }}
+              </span>
+            </div>
+            <div class="drone-info-row">
+              <span>速度: {{ drone.speed }} m/s</span>
+              <span>高度: {{ drone.altitude }} m</span>
+            </div>
+            <div class="drone-info-row">
+              <span>电量: {{ drone.battery }}%</span>
+              <span>信号: {{ drone.signal }}%</span>
+            </div>
+            <div v-if="drone.layer" class="drone-info-row">
+              <span>航路: {{ drone.layer }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -148,29 +155,36 @@
     >
       <div class="layer-panel-header">
         <h4>航路图层</h4>
-        <button class="btn-small" @click="toggleAllRouteLayers">
-          {{ showRouteLayers ? "全部隐藏" : "全部显示" }}
-        </button>
+        <div class="layer-header-actions">
+          <button class="btn-small" @click="toggleAllRouteLayers">
+            {{ showRouteLayers ? "全部隐藏" : "全部显示" }}
+          </button>
+          <button class="btn-collapse" @click="layerPanelCollapsed = !layerPanelCollapsed" :title="layerPanelCollapsed ? '展开' : '折叠'">
+            {{ layerPanelCollapsed ? '▲' : '▼' }}
+          </button>
+        </div>
       </div>
-      <div class="layer-list">
-        <div
-          v-for="layer in routeLayersIndex"
-          :key="layer.name"
-          class="layer-item"
-          :class="{ disabled: !routeLayersVisible[layer.name] }"
-          @click="toggleRouteLayer(layer.name)"
-        >
-          <span
-            class="layer-color"
-            :style="{
-              background: layer.color,
-              opacity: routeLayersVisible[layer.name] ? 1 : 0.3,
-            }"
-          ></span>
-          <span class="layer-label">{{ layer.label }}</span>
-          <span class="layer-toggle">{{
-            routeLayersVisible[layer.name] ? "ON" : "OFF"
-          }}</span>
+      <div class="collapsible-body" :class="{ collapsed: layerPanelCollapsed }">
+        <div class="layer-list">
+          <div
+            v-for="layer in routeLayersIndex"
+            :key="layer.name"
+            class="layer-item"
+            :class="{ disabled: !routeLayersVisible[layer.name] }"
+            @click="toggleRouteLayer(layer.name)"
+          >
+            <span
+              class="layer-color"
+              :style="{
+                background: layer.color,
+                opacity: routeLayersVisible[layer.name] ? 1 : 0.3,
+              }"
+            ></span>
+            <span class="layer-label">{{ layer.label }}</span>
+            <span class="layer-toggle">{{
+              routeLayersVisible[layer.name] ? "ON" : "OFF"
+            }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -200,6 +214,10 @@ const mode = ref("planning"); // 'planning' 或 'demo'
 const currentRoutePoints = ref([]); // 当前正在规划的航线点
 const allRoutes = ref([]); // 所有已完成的航线
 const activeDrones = ref([]);
+
+// 面板折叠状态
+const droneListCollapsed = ref(false);
+const layerPanelCollapsed = ref(false);
 
 // 航路图层数据
 const routeLayersIndex = ref([]); // 从 index.json 加载的图层元数据
@@ -1149,7 +1167,7 @@ const startDemo = async () => {
   }, 3000);
 };
 
-// 创建演示飞行动画：从每个图层中选取航路，创建沿线飞行的无人机
+// 创建演示飞行动画：每个图层随机 2~5 架无人机，均匀分布在该层所有航路上
 const createDemoFlights = () => {
   const startTime = viewer.clock.currentTime.clone();
   let droneId = 1;
@@ -1158,26 +1176,36 @@ const createDemoFlights = () => {
     const routes = demoRoutePositions[layer.name];
     if (!routes || routes.length === 0) continue;
 
-    // 主航路选2条，分层航路选1条
-    const pickCount = layer.type === "main" ? 2 : 1;
-    // 均匀选取航路（非随机，保证可复现）
-    const step = Math.max(1, Math.floor(routes.length / pickCount));
+    // 每层随机 2~5 架，不超过可用航路数量
+    const pickCount = Math.min(routes.length, Math.floor(Math.random() * 4) + 2);
+    // 均等步长从所有航路中均匀采样
+    const step = routes.length / pickCount;
 
-    for (let p = 0; p < pickCount && p * step < routes.length; p++) {
-      const positions = routes[p * step];
+    for (let p = 0; p < pickCount; p++) {
+      const idx = Math.min(Math.round(p * step), routes.length - 1);
+      const positions = routes[idx];
       if (!positions || positions.length < 2) continue;
 
       const totalTime = 40 + positions.length * 0.5;
       const color = Cesium.Color.fromCssColorString(layer.color);
+      const clockDuration = 400; // 与时钟 stopTime 保持一致
+
+      // 随机错开相位，让各无人机不同步出发
+      const stagger = Math.random() * totalTime;
 
       const posProp = new Cesium.SampledPositionProperty();
-      for (let j = 0; j < positions.length; j++) {
-        const t = Cesium.JulianDate.addSeconds(
-          startTime,
-          (totalTime * j) / (positions.length - 1),
-          new Cesium.JulianDate(),
-        );
-        posProp.addSample(t, positions[j]);
+      // 从 stagger - totalTime 开始铺满整个时钟时长，保证任意时刻都有有效位置
+      for (let pass = -1; pass * totalTime + stagger < clockDuration; pass++) {
+        const passStart = pass * totalTime + stagger;
+        for (let j = 0; j < positions.length; j++) {
+          const sampleTime = passStart + (totalTime * j) / (positions.length - 1);
+          const t = Cesium.JulianDate.addSeconds(
+            startTime,
+            sampleTime,
+            new Cesium.JulianDate(),
+          );
+          posProp.addSample(t, positions[j]);
+        }
       }
       posProp.setInterpolationOptions({
         interpolationDegree: 1,
@@ -1214,6 +1242,7 @@ const createDemoFlights = () => {
         },
       });
       demoDrones.push(drone);
+      routeLayerEntities[layer.name].push(drone); // 纳入图层管理，关闭图层时一并隐藏
 
       activeDrones.value.push({
         id: droneName,
@@ -1229,12 +1258,12 @@ const createDemoFlights = () => {
     }
   }
 
-  // 配置时钟：循环播放
+  // 配置时钟：循环播放（时长加长以覆盖随机错开偏移）
   viewer.clock.startTime = startTime.clone();
   viewer.clock.currentTime = startTime.clone();
   viewer.clock.stopTime = Cesium.JulianDate.addSeconds(
     startTime,
-    300,
+    400,
     new Cesium.JulianDate(),
   );
   viewer.clock.clockRange = Cesium.ClockRange.LOOP_STOP;
@@ -1539,6 +1568,62 @@ onUnmounted(() => {
   margin-top: 5px;
 }
 
+/* 无人机列表标题行 */
+.drone-list-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.drone-list-header h4 {
+  color: #00c6ff;
+  font-size: 16px;
+  margin: 0;
+}
+
+/* 图层面板标题操作区 */
+.layer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 折叠按钮 */
+.btn-collapse {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 24px;
+  text-align: center;
+  background: rgba(0, 198, 255, 0.08);
+  border: 1px solid rgba(0, 198, 255, 0.4);
+  color: #00c6ff;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.btn-collapse:hover {
+  background: rgba(0, 198, 255, 0.22);
+  border-color: #00c6ff;
+}
+
+/* 可折叠内容区域 */
+.collapsible-body {
+  overflow: hidden;
+  max-height: 600px;
+  transition: max-height 0.35s ease, opacity 0.3s ease;
+  opacity: 1;
+}
+
+.collapsible-body.collapsed {
+  max-height: 0;
+  opacity: 0;
+}
+
 /* 加载状态 */
 .loading-overlay {
   position: absolute;
@@ -1632,7 +1717,7 @@ onUnmounted(() => {
   bottom: 20px;
   left: 20px;
   width: 260px;
-  max-height: 380px;
+  max-height: calc(100vh - 100px);
   background: rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(10px);
   border-radius: 8px;
@@ -1676,7 +1761,7 @@ onUnmounted(() => {
 }
 
 .layer-item.disabled {
-  opacity: 0.45;
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .layer-color {
@@ -1684,6 +1769,12 @@ onUnmounted(() => {
   height: 4px;
   border-radius: 2px;
   flex-shrink: 0;
+  transition: filter 0.2s, opacity 0.2s;
+}
+
+.layer-item.disabled .layer-color {
+  filter: grayscale(1);
+  opacity: 0.35;
 }
 
 .layer-label {
@@ -1692,18 +1783,30 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.2s, text-decoration 0.2s;
+}
+
+.layer-item.disabled .layer-label {
+  color: rgba(255, 255, 255, 0.38);
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
 }
 
 .layer-toggle {
   font-size: 10px;
   font-weight: bold;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(0, 198, 255, 0.15);
   color: #00c6ff;
-  min-width: 24px;
-  text-align: right;
+  min-width: 28px;
+  text-align: center;
+  transition: all 0.2s;
 }
 
 .layer-item.disabled .layer-toggle {
-  color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 80, 80, 0.15);
+  color: #ff6060;
 }
 
 /* Cesium 默认样式覆盖 */
