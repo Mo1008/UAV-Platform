@@ -362,17 +362,45 @@ onUnmounted(() => {
 
 <style scoped>
 .dashboard {
+  position: relative;
   width: 100%;
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(135deg, #0a0e27 0%, #1a1f3a 100%);
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 78% 24%,
+      rgba(39, 124, 255, 0.25),
+      transparent 42%
+    ),
+    radial-gradient(circle at 24% 78%, rgba(11, 74, 170, 0.3), transparent 44%),
+    #030b1d;
+}
+
+.dashboard::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(rgba(40, 114, 212, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(40, 114, 212, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.header,
+.dashboard-content {
+  position: relative;
+  z-index: 1;
 }
 
 .header {
   height: 70px;
-  background: rgba(0, 0, 0, 0.5);
-  border-bottom: 2px solid rgba(0, 198, 255, 0.3);
+  background: rgba(3, 18, 53, 0.78);
+  border-bottom: 1px solid rgba(108, 184, 255, 0.34);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -403,14 +431,31 @@ onUnmounted(() => {
 
 .logo h1 {
   font-size: 24px;
-  background: linear-gradient(90deg, #00c6ff, #667eea);
+  background: linear-gradient(90deg, #8fd8ff, #4da9ff);
+  background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 12px rgba(65, 157, 255, 0.25);
 }
 
 .nav {
   display: flex;
   gap: 15px;
+}
+
+.nav .btn {
+  background: linear-gradient(
+    160deg,
+    rgba(16, 96, 218, 0.88),
+    rgba(4, 46, 127, 0.9)
+  );
+  border: 1px solid rgba(139, 207, 255, 0.58);
+  border-radius: 6px;
+  min-height: 34px;
+}
+
+.nav .btn:hover {
+  box-shadow: 0 6px 16px rgba(16, 145, 255, 0.38);
 }
 
 .dashboard-content {
@@ -423,17 +468,22 @@ onUnmounted(() => {
 }
 
 .panel {
-  background: rgba(0, 0, 0, 0.4);
+  background: linear-gradient(
+    165deg,
+    rgba(3, 28, 83, 0.88),
+    rgba(2, 15, 46, 0.82)
+  );
   border-radius: 8px;
   padding: 20px;
   backdrop-filter: blur(10px);
   margin-bottom: 20px;
+  box-shadow: inset 0 0 20px rgba(16, 112, 255, 0.14);
 }
 
 .panel-title {
   font-size: 18px;
   margin-bottom: 15px;
-  color: #00c6ff;
+  color: #8fd8ff;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -459,7 +509,8 @@ onUnmounted(() => {
 
 .feature-item {
   padding: 8px;
-  background: rgba(0, 198, 255, 0.1);
+  background: rgba(8, 68, 163, 0.35);
+  border: 1px solid rgba(111, 184, 255, 0.32);
   border-radius: 4px;
   text-align: center;
   font-size: 14px;
@@ -475,9 +526,9 @@ onUnmounted(() => {
 .tab-btn {
   flex: 1;
   padding: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.6);
+  background: rgba(12, 64, 146, 0.34);
+  border: 1px solid rgba(121, 186, 255, 0.35);
+  color: rgba(203, 231, 255, 0.72);
   border-radius: 4px;
   cursor: pointer;
   font-size: 12px;
@@ -485,9 +536,13 @@ onUnmounted(() => {
 }
 
 .tab-btn.active {
-  background: rgba(0, 198, 255, 0.2);
-  border-color: #00c6ff;
-  color: #00c6ff;
+  background: linear-gradient(
+    160deg,
+    rgba(39, 177, 255, 0.95),
+    rgba(9, 82, 170, 0.92)
+  );
+  border-color: rgba(151, 214, 255, 0.78);
+  color: #f1fbff;
 }
 
 .task-list {
@@ -497,7 +552,8 @@ onUnmounted(() => {
 
 .task-item {
   padding: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(14, 56, 129, 0.34);
+  border: 1px solid rgba(94, 170, 255, 0.28);
   border-radius: 6px;
   margin-bottom: 10px;
 }
@@ -536,14 +592,14 @@ onUnmounted(() => {
 
 .progress-bar {
   height: 6px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(28, 86, 169, 0.38);
   border-radius: 3px;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #00c6ff, #667eea);
+  background: linear-gradient(90deg, #30b4ff, #66e1ff);
   transition: width 0.3s;
 }
 
@@ -560,7 +616,11 @@ onUnmounted(() => {
 }
 
 .stat-card {
-  background: rgba(0, 0, 0, 0.4);
+  background: linear-gradient(
+    165deg,
+    rgba(3, 28, 83, 0.88),
+    rgba(2, 15, 46, 0.82)
+  );
   border-radius: 8px;
   padding: 20px;
   display: flex;
@@ -568,6 +628,7 @@ onUnmounted(() => {
   gap: 15px;
   backdrop-filter: blur(10px);
   transition: transform 0.3s;
+  box-shadow: inset 0 0 20px rgba(16, 112, 255, 0.14);
 }
 
 .stat-card:hover {
@@ -581,7 +642,7 @@ onUnmounted(() => {
 .stat-value {
   font-size: 32px;
   font-weight: bold;
-  color: #00c6ff;
+  color: #8fd8ff;
 }
 
 .stat-label {
@@ -596,15 +657,20 @@ onUnmounted(() => {
 }
 
 .chart-panel {
-  background: rgba(0, 0, 0, 0.4);
+  background: linear-gradient(
+    165deg,
+    rgba(3, 28, 83, 0.88),
+    rgba(2, 15, 46, 0.82)
+  );
   border-radius: 8px;
   padding: 20px;
   backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 20px rgba(16, 112, 255, 0.14);
 }
 
 .chart-panel h3 {
   margin-bottom: 15px;
-  color: #00c6ff;
+  color: #8fd8ff;
 }
 
 .chart {
@@ -620,8 +686,9 @@ onUnmounted(() => {
 
 .log-item {
   padding: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(14, 56, 129, 0.3);
   border-left: 3px solid;
+  border: 1px solid rgba(94, 170, 255, 0.2);
   border-radius: 4px;
   margin-bottom: 10px;
   animation: slideIn 0.3s ease-out;

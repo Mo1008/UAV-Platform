@@ -1,101 +1,107 @@
 <template>
   <div class="map-container">
-    <!-- 顶部控制栏 -->
-    <div class="control-bar">
-      <div class="left-controls">
-        <button class="btn" @click="$router.push('/')">← 返回看板</button>
-        <h2 class="title">3D 航路可视化 - 武汉市</h2>
+    <div ref="cesiumContainer" class="cesium-viewer"></div>
+    <div class="hud-background-grid"></div>
+
+    <header class="hud-top">
+      <div class="hud-time tech-border">{{ dashboardTime }}</div>
+      <div class="hud-title-shell tech-border">
+        <h1>疆理无人机空域管理</h1>
+        <p>WUHAN LOW ALTITUDE COMMAND CENTER</p>
       </div>
-      <div class="right-controls">
+      <button class="power-btn" @click="$router.push('/')">返回看板</button>
+    </header>
+
+    <section class="hud-metric-strip tech-border">
+      <div class="metric-group">
+        <div class="metric-pill">
+          <span class="metric-label">运行模式</span>
+          <span class="metric-value">{{
+            mode === "planning" ? "规划模式" : "演示模式"
+          }}</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">飞行无人机</span>
+          <span class="metric-value">{{ activeDrones.length }}</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">{{ routeMetricLabel }}</span>
+          <span class="metric-value">{{ routeMetricCount }}</span>
+        </div>
+        <div class="metric-pill">
+          <span class="metric-label">{{ distanceMetricLabel }}</span>
+          <span class="metric-value">{{ routeMetricDistance }} km</span>
+        </div>
+      </div>
+      <div class="metric-actions">
         <button
-          :class="['btn', { active: mode === 'planning' }]"
+          :class="['btn', 'hud-btn', { active: mode === 'planning' }]"
           @click="switchMode('planning')"
         >
-          📍 规划模式
+          规划模式
         </button>
         <button
-          :class="['btn', { active: mode === 'demo' }]"
+          :class="['btn', 'hud-btn', { active: mode === 'demo' }]"
           @click="switchMode('demo')"
         >
-          📡 演示模式
+          演示模式
         </button>
         <button
-          :class="['btn', { active: showBasemap }]"
+          :class="['btn', 'hud-btn', { active: showBasemap }]"
           @click="toggleBasemap"
         >
-          🗺️ 底图
+          底图
         </button>
         <button
           v-if="mode === 'planning' && allRoutes.length > 0"
-          class="btn btn-danger"
+          class="btn hud-btn danger"
           @click="clearRoute"
         >
-          清除所有航路 ({{ allRoutes.length }})
+          清空航路
         </button>
-        <button
-          v-if="mode === 'planning' && entities.flyingDrones.length > 0"
-          class="btn"
-          @click="toggleAnimation"
-        >
-          {{
-            viewer && viewer.clock.shouldAnimate ? "⏸ 暂停动画" : "▶ 播放动画"
-          }}
-        </button>
+        <div class="building-source-switch">
+          <span class="switch-label">建筑</span>
+          <select
+            v-model="selectedBuildingSource"
+            class="building-source-select"
+            @change="onBuildingSourceChange"
+          >
+            <option value="local">本地3DTiles</option>
+            <option value="osm">OSM</option>
+            <option :disabled="!googleApiKeyReady" value="google">
+              Google 3D{{ googleApiKeyReady ? "" : "(需Key)" }}
+            </option>
+          </select>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <!-- Cesium 容器 -->
-    <div ref="cesiumContainer" class="cesium-viewer"></div>
-
-    <!-- 加载状态 -->
-    <div v-if="isLoading" class="loading-overlay">
-      <div class="loading-spinner"></div>
-      <p>正在加载3D地图...</p>
-    </div>
-
-    <!-- 错误提示 -->
-    <div v-if="loadingError" class="error-overlay">
-      <div class="error-content">
-        <h3>⚠️ 地图加载失败</h3>
-        <p>{{ loadingError }}</p>
-        <button class="btn" @click="initCesium">重试</button>
-      </div>
-    </div>
-
-    <!-- 信息面板 -->
-    <div class="info-panel tech-border">
-      <div class="mode-info">
-        <h3>{{ mode === "planning" ? "📍 规划模式" : "" }}</h3>
-        <p v-if="mode === 'planning'">
-          左键点击地图（可点击建筑物）设置起点和终点<br />
-          每次完成一条航线后可继续规划新航线<br />
-          右键点击起点/终点可删除该条航线<br />
-          右键点击空白处取消当前规划<br />
-          航线到达终点后15秒自动清除
-        </p>
-        <!-- 📡 演示模式 展示预设低空航路网络及无人机飞行动画<br />
-        可通过左下角图层面板控制各层航路显示 -->
-        <p v-else></p>
+    <aside
+      :class="[
+        'compact-panel',
+        'hud-card',
+        'tech-border',
+        { 'is-demo-collapsed': mode === 'demo' && droneListCollapsed },
+      ]"
+    >
+      <div class="card-title-row">
+        <h3>{{ mode === "planning" ? "任务面板" : "飞行面板" }}</h3>
+        <span class="mode-tip">{{ modeGuide }}</span>
       </div>
 
       <div v-if="mode === 'planning'" class="route-info">
-        <h4>航路列表 ({{ allRoutes.length }})</h4>
-
-        <!-- 当前正在规划的航线 -->
         <div v-if="currentRoutePoints.length > 0" class="current-route">
-          <h5>🚁 当前航线</h5>
+          <h5>当前航线</h5>
           <div class="info-item">
-            <span class="label">已设置:</span>
-            <span class="value">{{ currentRoutePoints.length }} 个点</span>
+            <span class="label">已设置</span>
+            <span class="value">{{ currentRoutePoints.length }} 个点位</span>
           </div>
         </div>
-
-        <!-- 已完成的航线列表 -->
         <div
           v-if="allRoutes.length === 0 && currentRoutePoints.length === 0"
           class="empty-state"
         >
-          点击地图设置航线起点和终点
+          左键设置起终点，右键可取消或删除航线。
         </div>
         <div v-else class="routes-list">
           <div v-for="route in allRoutes" :key="route.id" class="route-item">
@@ -105,11 +111,11 @@
             </div>
             <div class="route-points">
               <div class="point-info">
-                <span class="point-label">起:</span>
+                <span class="point-label">起</span>
                 <span class="point-coord">{{ formatCoord(route.start) }}</span>
               </div>
               <div class="point-info">
-                <span class="point-label">终:</span>
+                <span class="point-label">终</span>
                 <span class="point-coord">{{ formatCoord(route.end) }}</span>
               </div>
             </div>
@@ -120,11 +126,18 @@
       <div v-else class="drone-list">
         <div class="drone-list-header">
           <h4>飞行无人机 ({{ activeDrones.length }})</h4>
-          <button class="btn-collapse" @click="droneListCollapsed = !droneListCollapsed" :title="droneListCollapsed ? '展开' : '折叠'">
-            {{ droneListCollapsed ? '▼' : '▲' }}
+          <button
+            class="btn-collapse"
+            @click="droneListCollapsed = !droneListCollapsed"
+            :title="droneListCollapsed ? '展开' : '折叠'"
+          >
+            {{ droneListCollapsed ? "▼" : "▲" }}
           </button>
         </div>
-        <div class="collapsible-body" :class="{ collapsed: droneListCollapsed }">
+        <div
+          class="collapsible-body"
+          :class="{ collapsed: droneListCollapsed }"
+        >
           <div class="drone-item" v-for="drone in activeDrones" :key="drone.id">
             <div class="drone-header">
               <span class="drone-id">{{ drone.id }}</span>
@@ -146,9 +159,8 @@
           </div>
         </div>
       </div>
-    </div>
+    </aside>
 
-    <!-- 航路图层控制面板 -->
     <div
       v-if="routeLayersIndex.length > 0"
       class="route-layer-panel tech-border"
@@ -159,8 +171,12 @@
           <button class="btn-small" @click="toggleAllRouteLayers">
             {{ showRouteLayers ? "全部隐藏" : "全部显示" }}
           </button>
-          <button class="btn-collapse" @click="layerPanelCollapsed = !layerPanelCollapsed" :title="layerPanelCollapsed ? '展开' : '折叠'">
-            {{ layerPanelCollapsed ? '▲' : '▼' }}
+          <button
+            class="btn-collapse"
+            @click="layerPanelCollapsed = !layerPanelCollapsed"
+            :title="layerPanelCollapsed ? '展开' : '折叠'"
+          >
+            {{ layerPanelCollapsed ? "▲" : "▼" }}
           </button>
         </div>
       </div>
@@ -188,11 +204,24 @@
         </div>
       </div>
     </div>
+
+    <div v-if="isLoading" class="loading-overlay">
+      <div class="loading-spinner"></div>
+      <p>正在加载三维地图...</p>
+    </div>
+
+    <div v-if="loadingError" class="error-overlay">
+      <div class="error-content">
+        <h3>地图加载失败</h3>
+        <p>{{ loadingError }}</p>
+        <button class="btn hud-btn" @click="initCesium">重试</button>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from "vue";
+import { ref, onMounted, onUnmounted, computed } from "vue";
 import * as Cesium from "cesium";
 
 // Cesium Ion token
@@ -208,6 +237,13 @@ const isLoading = ref(true);
 // 底图控制
 const showBasemap = ref(true);
 let basemapLayer = null;
+let basemapLabelLayer = null;
+const selectedBuildingSource = ref("local");
+const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
+const googleApiKeyReady = !!googleMapsApiKey;
+const tiandituToken = import.meta.env.VITE_TIANDITU_TOKEN || "";
+let activeBuildingTileset = null;
+const cityGroundEntities = [];
 
 // 状态
 const mode = ref("planning"); // 'planning' 或 'demo'
@@ -218,6 +254,8 @@ const activeDrones = ref([]);
 // 面板折叠状态
 const droneListCollapsed = ref(false);
 const layerPanelCollapsed = ref(false);
+const dashboardTime = ref("");
+let dashboardClock = null;
 
 // 航路图层数据
 const routeLayersIndex = ref([]); // 从 index.json 加载的图层元数据
@@ -227,6 +265,80 @@ const showRouteLayers = ref(true); // 总开关
 const demoRoutePositions = {}; // layerName -> [[Cartesian3, ...], ...]
 let demoDrones = []; // 演示模式下的无人机实体
 let demoInterval = null; // 演示模式刷新定时器
+const demoRouteCount = ref(0);
+const demoRouteDistanceKm = ref(0);
+const DEMO_MAIN_ROUTE_SEGMENTS = 118;
+
+const modeGuide = computed(() =>
+  mode.value === "planning"
+    ? "左键规划，右键删除或取消"
+    : "展示预设航路网络与无人机飞行",
+);
+
+const totalRouteDistance = computed(() => {
+  const total = allRoutes.value.reduce(
+    (sum, route) => sum + Number(route.distance || 0),
+    0,
+  );
+  return total.toFixed(1);
+});
+
+const routeMetricLabel = computed(() =>
+  mode.value === "planning" ? "已建航线" : "主航线段",
+);
+
+const distanceMetricLabel = computed(() =>
+  mode.value === "planning" ? "航线总长" : "航线总长",
+);
+
+const routeMetricCount = computed(() =>
+  mode.value === "planning" ? allRoutes.value.length : DEMO_MAIN_ROUTE_SEGMENTS,
+);
+
+const routeMetricDistance = computed(() =>
+  mode.value === "planning"
+    ? totalRouteDistance.value
+    : demoRouteDistanceKm.value.toFixed(1),
+);
+
+const calcLineDistanceKm = (coordsArr, height) => {
+  if (!coordsArr || coordsArr.length < 2) return 0;
+  let totalMeters = 0;
+  for (let i = 1; i < coordsArr.length; i++) {
+    const prev = coordsArr[i - 1];
+    const curr = coordsArr[i];
+    const prevPos = Cesium.Cartesian3.fromDegrees(
+      prev[0],
+      prev[1],
+      height || 0,
+    );
+    const currPos = Cesium.Cartesian3.fromDegrees(
+      curr[0],
+      curr[1],
+      height || 0,
+    );
+    totalMeters += Cesium.Cartesian3.distance(prevPos, currPos);
+  }
+  return totalMeters / 1000;
+};
+
+const updateDashboardTime = () => {
+  const now = new Date();
+  const days = [
+    "星期日",
+    "星期一",
+    "星期二",
+    "星期三",
+    "星期四",
+    "星期五",
+    "星期六",
+  ];
+  const pad = (n) => String(n).padStart(2, "0");
+
+  dashboardTime.value =
+    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ` +
+    `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${days[now.getDay()]}`;
+};
 
 // 实体引用
 const entities = {
@@ -237,6 +349,199 @@ const entities = {
 
 const addLog = (message, type = "info") => {
   console.log(`[Cesium][${type}] ${message}`);
+};
+
+const createTiandituImageryProvider = (style) =>
+  new Cesium.UrlTemplateImageryProvider({
+    url: `https://t{s}.tianditu.gov.cn/DataServer?T=${style}&x={x}&y={y}&l={z}&tk=${tiandituToken}`,
+    subdomains: ["0", "1", "2", "3", "4", "5", "6", "7"],
+    tilingScheme: new Cesium.WebMercatorTilingScheme(),
+    maximumLevel: 18,
+    credit: "天地图",
+  });
+
+const addChineseLabelLayer = () => {
+  if (!viewer || !tiandituToken) return;
+  try {
+    basemapLabelLayer = viewer.imageryLayers.addImageryProvider(
+      createTiandituImageryProvider("cia_w"),
+    );
+    basemapLabelLayer.alpha = 0.95;
+    basemapLabelLayer.show = showBasemap.value;
+    addLog("天地图中文注记图层已加载", "success");
+  } catch (e) {
+    basemapLabelLayer = null;
+    addLog(`中文注记图层加载失败: ${e.message}`, "warning");
+  }
+};
+
+const clearCityGroundEffect = () => {
+  while (cityGroundEntities.length > 0) {
+    const entity = cityGroundEntities.pop();
+    try {
+      viewer?.entities.remove(entity);
+    } catch (e) {}
+  }
+};
+
+const clearBuildingTileset = () => {
+  clearCityGroundEffect();
+  if (!viewer || !activeBuildingTileset) return;
+
+  const tilesetToRemove = activeBuildingTileset;
+  activeBuildingTileset = null;
+
+  try {
+    // 先隐藏，避免当前渲染帧继续访问该对象
+    tilesetToRemove.show = false;
+  } catch (e) {}
+
+  const removeOnNextFrame = () => {
+    if (!viewer) return;
+    try {
+      viewer.scene.postRender.removeEventListener(removeOnNextFrame);
+    } catch (e) {}
+    try {
+      viewer.scene.primitives.remove(tilesetToRemove);
+    } catch (e) {}
+  };
+
+  try {
+    viewer.scene.postRender.addEventListener(removeOnNextFrame);
+  } catch (e) {}
+};
+
+const applyBuildingSourceVisual = (source) => {
+  if (!viewer) return;
+  if (source === "local") {
+    viewer.scene.skyAtmosphere.show = false;
+    viewer.scene.skyBox.show = false;
+    viewer.scene.sun.show = false;
+    viewer.scene.moon.show = false;
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#888888");
+  } else {
+    viewer.scene.skyAtmosphere.show = true;
+    viewer.scene.skyBox.show = true;
+    viewer.scene.sun.show = true;
+    viewer.scene.moon.show = true;
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#020816");
+  }
+};
+
+const loadBuildingSource = async (
+  source,
+  { flyTo = false, fallbackToOsm = false } = {},
+) => {
+  if (!viewer) return false;
+
+  const previousSource = selectedBuildingSource.value;
+  clearBuildingTileset();
+
+  try {
+    if (source === "local") {
+      const localTileset = await Cesium.Cesium3DTileset.fromUrl(
+        "/tileset/tileset.json",
+        { maximumScreenSpaceError: 2 },
+      );
+      viewer.scene.primitives.add(localTileset);
+      activeBuildingTileset = localTileset;
+      addCityGroundEffect();
+      applyBuildingSourceVisual("local");
+
+      if (flyTo) {
+        await viewer.flyTo(localTileset, {
+          duration: 2,
+        });
+      }
+
+      selectedBuildingSource.value = "local";
+      addLog("本地 3DTiles 建筑已加载", "success");
+      return true;
+    }
+
+    if (source === "google") {
+      if (!googleApiKeyReady) {
+        throw new Error("未配置 VITE_GOOGLE_MAPS_API_KEY");
+      }
+
+      Cesium.GoogleMaps.defaultApiKey = googleMapsApiKey;
+      const googleTileset = await Cesium.createGooglePhotorealistic3DTileset();
+      viewer.scene.primitives.add(googleTileset);
+      activeBuildingTileset = googleTileset;
+      applyBuildingSourceVisual("google");
+
+      if (flyTo) {
+        await viewer.flyTo(googleTileset, {
+          duration: 2,
+        });
+      }
+
+      selectedBuildingSource.value = "google";
+      addLog("Google Photorealistic 3D 建筑已加载", "success");
+      return true;
+    }
+
+    const osmTileset = await Cesium.createOsmBuildingsAsync();
+    viewer.scene.primitives.add(osmTileset);
+    osmTileset.maximumScreenSpaceError = 8;
+    osmTileset.style = new Cesium.Cesium3DTileStyle({
+      color: {
+        conditions: [
+          [
+            "${feature['cesium#estimatedHeight']} > 200",
+            "color('#ffffff', 1.0)",
+          ],
+          [
+            "${feature['cesium#estimatedHeight']} > 100",
+            "color('#e0e0e0', 1.0)",
+          ],
+          [
+            "${feature['cesium#estimatedHeight']} > 50",
+            "color('#c8c8c8', 1.0)",
+          ],
+          [
+            "${feature['cesium#estimatedHeight']} > 20",
+            "color('#b0b0b0', 1.0)",
+          ],
+          ["true", "color('#a0a0a0', 1.0)"],
+        ],
+      },
+    });
+
+    activeBuildingTileset = osmTileset;
+    applyBuildingSourceVisual("osm");
+
+    if (flyTo) {
+      await viewer.flyTo(osmTileset, {
+        duration: 2,
+      });
+    }
+
+    selectedBuildingSource.value = "osm";
+    addLog("OSM 建筑已加载", "success");
+    return true;
+  } catch (e) {
+    addLog(`建筑源 ${source} 加载失败: ${e.message}`, "warning");
+
+    if (fallbackToOsm && source !== "osm") {
+      addLog("回退到 OSM 建筑", "warning");
+      return loadBuildingSource("osm", {
+        flyTo,
+        fallbackToOsm: false,
+      });
+    }
+
+    selectedBuildingSource.value = previousSource;
+    return false;
+  }
+};
+
+const onBuildingSourceChange = async () => {
+  if (!viewer) return;
+  await loadBuildingSource(selectedBuildingSource.value, {
+    flyTo: false,
+    fallbackToOsm: true,
+  });
 };
 
 // 初始化 Cesium 视图
@@ -289,17 +594,43 @@ const initCesium = async () => {
 
     addLog("Cesium Viewer 创建成功！", "success");
 
-    // 替换默认影像为 CartoDB Dark Matter 暗色底图
+    // 替换默认影像为高清底图并叠加中文注记，失败时回退到 ArcGIS
     viewer.imageryLayers.removeAll();
-    basemapLayer = viewer.imageryLayers.addImageryProvider(
-      new Cesium.UrlTemplateImageryProvider({
-        url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-        subdomains: "abcd",
-        maximumLevel: 19,
-        credit: "© OpenStreetMap contributors, © CARTO",
-      }),
-    );
-    addLog("CartoDB Dark Matter 暗色底图已加载", "success");
+    basemapLayer = null;
+    basemapLabelLayer = null;
+    try {
+      const imageryProvider = await Cesium.createWorldImageryAsync({
+        style: tiandituToken
+          ? Cesium.IonWorldImageryStyle.AERIAL
+          : Cesium.IonWorldImageryStyle.AERIAL_WITH_LABELS,
+      });
+      basemapLayer = viewer.imageryLayers.addImageryProvider(imageryProvider);
+      basemapLayer.show = showBasemap.value;
+      addLog("Cesium Ion 高清影像底图已加载", "success");
+      if (tiandituToken) {
+        addChineseLabelLayer();
+      } else {
+        addLog(
+          "未配置 VITE_TIANDITU_TOKEN，使用 Ion 默认注记以保证与模型对齐",
+          "warning",
+        );
+      }
+    } catch (imageryError) {
+      addLog(
+        `Ion 影像加载失败 (${imageryError.message})，回退 ArcGIS`,
+        "warning",
+      );
+      const arcgisProvider =
+        await Cesium.ArcGisMapServerImageryProvider.fromUrl(
+          "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
+        );
+      basemapLayer = viewer.imageryLayers.addImageryProvider(arcgisProvider);
+      basemapLayer.show = showBasemap.value;
+      addLog("ArcGIS 高清影像底图已加载", "success");
+      if (tiandituToken) {
+        addChineseLabelLayer();
+      }
+    }
 
     // 场景配置
     viewer.scene.globe.enableLighting = false;
@@ -308,7 +639,8 @@ const initCesium = async () => {
     viewer.scene.globe.tileCacheSize = 1000;
     // 启用深度测试：让地形遮挡低于地面的建筑部分，消除视觉悬浮
     viewer.scene.globe.depthTestAgainstTerrain = true;
-    viewer.scene.pickTranslucentDepth = true;
+    // 避免在资源切换时触发 translucent depth 相关的销毁引用错误
+    viewer.scene.pickTranslucentDepth = false;
     viewer.scene.postProcessStages.fxaa.enabled = true;
 
     addLog("设置相机视角到武汉");
@@ -322,71 +654,10 @@ const initCesium = async () => {
     });
     addLog("相机视角设置完成", "success");
 
-    // 优先加载本地 3DTiles 城市模型，失败则降级到 OSM
-    let localLoaded = false;
-    try {
-      addLog("加载本地 3DTiles 城市模型...");
-      const localTileset = await Cesium.Cesium3DTileset.fromUrl(
-        "/tileset/tileset.json",
-        { maximumScreenSpaceError: 2 },
-      );
-      viewer.scene.primitives.add(localTileset);
-
-      // 本地模型加载成功，保留底图；隐藏天空/大气效果
-      viewer.scene.skyAtmosphere.show = false;
-      viewer.scene.skyBox.show = false;
-      viewer.scene.sun.show = false;
-      viewer.scene.moon.show = false;
-      viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#888888");
-
-      // 添加地面效果
-      addCityGroundEffect();
-
-      // 飞到模型位置
-      await viewer.zoomTo(localTileset);
-
-      localLoaded = true;
-      addLog("本地 3DTiles 城市模型加载成功！", "success");
-    } catch (e) {
-      addLog(`本地模型加载失败 (${e.message})，回退到 OSM 建筑`, "warning");
-      console.warn("本地 3DTiles 错误:", e);
-    }
-
-    // 无本地模型时加载 OSM 建筑
-    if (!localLoaded) {
-      try {
-        addLog("加载 OSM 建筑物...");
-        const buildingTileset = await Cesium.createOsmBuildingsAsync();
-        viewer.scene.primitives.add(buildingTileset);
-        buildingTileset.maximumScreenSpaceError = 8;
-        buildingTileset.style = new Cesium.Cesium3DTileStyle({
-          color: {
-            conditions: [
-              [
-                "${feature['cesium#estimatedHeight']} > 200",
-                "color('#ffffff', 1.0)",
-              ],
-              [
-                "${feature['cesium#estimatedHeight']} > 100",
-                "color('#e0e0e0', 1.0)",
-              ],
-              [
-                "${feature['cesium#estimatedHeight']} > 50",
-                "color('#c8c8c8', 1.0)",
-              ],
-              [
-                "${feature['cesium#estimatedHeight']} > 20",
-                "color('#b0b0b0', 1.0)",
-              ],
-              ["true", "color('#a0a0a0', 1.0)"],
-            ],
-          },
-        });
-        addLog("OSM 建筑物加载成功", "success");
-      } catch (e) {
-        addLog("OSM 建筑物加载失败", "warning");
-      }
-    }
+    await loadBuildingSource(selectedBuildingSource.value, {
+      flyTo: true,
+      fallbackToOsm: true,
+    });
 
     // 设置鼠标事件监听
     addLog("设置鼠标事件监听");
@@ -448,7 +719,7 @@ const addCityGroundEffect = () => {
 
   for (let lon = cx - range; lon <= cx + range + 0.001; lon += step) {
     const snapped = Math.round(lon / step) * step;
-    viewer.entities.add({
+    const gridEntity = viewer.entities.add({
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights([
           snapped,
@@ -463,10 +734,11 @@ const addCityGroundEffect = () => {
         clampToGround: false,
       },
     });
+    cityGroundEntities.push(gridEntity);
   }
   for (let lat = cy - range; lat <= cy + range + 0.001; lat += step) {
     const snapped = Math.round(lat / step) * step;
-    viewer.entities.add({
+    const gridEntity = viewer.entities.add({
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights([
           cx - range,
@@ -481,6 +753,7 @@ const addCityGroundEffect = () => {
         clampToGround: false,
       },
     });
+    cityGroundEntities.push(gridEntity);
   }
 
   // ③ 粗网格线（每10格一条高亮线）
@@ -489,7 +762,7 @@ const addCityGroundEffect = () => {
 
   for (let lon = cx - range; lon <= cx + range + 0.001; lon += majorStep) {
     const snapped = Math.round(lon / majorStep) * majorStep;
-    viewer.entities.add({
+    const majorGridEntity = viewer.entities.add({
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights([
           snapped,
@@ -504,10 +777,11 @@ const addCityGroundEffect = () => {
         clampToGround: false,
       },
     });
+    cityGroundEntities.push(majorGridEntity);
   }
   for (let lat = cy - range; lat <= cy + range + 0.001; lat += majorStep) {
     const snapped = Math.round(lat / majorStep) * majorStep;
-    viewer.entities.add({
+    const majorGridEntity = viewer.entities.add({
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights([
           cx - range,
@@ -522,6 +796,7 @@ const addCityGroundEffect = () => {
         clampToGround: false,
       },
     });
+    cityGroundEntities.push(majorGridEntity);
   }
 
   // ④ 边缘渐变光晕（四条外框发光线）
@@ -533,7 +808,7 @@ const addCityGroundEffect = () => {
     [cx + range, cy - range, cx + range, cy + range], // 东
   ];
   for (const [x1, y1, x2, y2] of bounds) {
-    viewer.entities.add({
+    const glowEntity = viewer.entities.add({
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights([
           x1,
@@ -551,6 +826,7 @@ const addCityGroundEffect = () => {
         clampToGround: false,
       },
     });
+    cityGroundEntities.push(glowEntity);
   }
 };
 
@@ -558,6 +834,8 @@ const addCityGroundEffect = () => {
 const loadRouteLayers = async () => {
   try {
     addLog("加载预设航路图层...");
+    demoRouteCount.value = 0;
+    demoRouteDistanceKm.value = 0;
     const res = await fetch("/geo/routes/index.json");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const index = await res.json();
@@ -603,6 +881,7 @@ const loadRouteLayers = async () => {
             demoRoutePositions[layer.name].push(posArray);
           }
           totalFeatures++;
+          demoRouteDistanceKm.value += calcLineDistanceKm(coordsArr, height);
         };
 
         for (const feature of geojson.features) {
@@ -627,6 +906,7 @@ const loadRouteLayers = async () => {
       `航路图层加载完成: ${routeLayersIndex.value.length} 层, ${totalFeatures} 条航路`,
       "success",
     );
+    demoRouteCount.value = totalFeatures;
   } catch (e) {
     addLog(`航路图层索引加载失败: ${e.message}`, "warning");
   }
@@ -645,6 +925,9 @@ const toggleBasemap = () => {
   showBasemap.value = !showBasemap.value;
   if (basemapLayer) {
     basemapLayer.show = showBasemap.value;
+  }
+  if (basemapLabelLayer) {
+    basemapLabelLayer.show = showBasemap.value;
   }
   // 同步控制 globe 可见性
   if (viewer) {
@@ -1117,11 +1400,46 @@ const clearRoute = () => {
   addLog("已清除所有航线", "warning");
 };
 
-// 切换动画播放/暂停
-const toggleAnimation = () => {
-  if (viewer) {
-    viewer.clock.shouldAnimate = !viewer.clock.shouldAnimate;
+const flyToRaceArea = () => {
+  if (!viewer) return;
+  viewer.camera.flyTo({
+    destination: Cesium.Cartesian3.fromDegrees(114.24, 30.54, 22000),
+    orientation: {
+      heading: Cesium.Math.toRadians(12),
+      pitch: Cesium.Math.toRadians(-42),
+      roll: 0,
+    },
+    duration: 2,
+  });
+};
+
+const focusOnDemoArea = async () => {
+  if (!viewer) return;
+
+  const routeEntities = routeLayersIndex.value.flatMap((layer) =>
+    (routeLayerEntities[layer.name] || []).filter(
+      (entity) => !!entity.polyline,
+    ),
+  );
+
+  if (routeEntities.length > 0) {
+    try {
+      await viewer.flyTo(routeEntities, {
+        duration: 2,
+        offset: new Cesium.HeadingPitchRange(
+          Cesium.Math.toRadians(12),
+          Cesium.Math.toRadians(-42),
+          18000,
+        ),
+      });
+      addLog("已定位到汉阳航路区域", "success");
+      return;
+    } catch (e) {
+      addLog(`航路自动定位失败: ${e.message}`, "warning");
+    }
   }
+
+  flyToRaceArea();
 };
 
 // 切换模式
@@ -1141,18 +1459,8 @@ const startDemo = async () => {
   addLog("进入演示模式，加载航路数据...");
 
   await loadRouteLayers();
+  await focusOnDemoArea();
   createDemoFlights();
-
-  // 飞到航路区域（汉阳）
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(114.22, 30.51, 25000),
-    orientation: {
-      heading: Cesium.Math.toRadians(15),
-      pitch: Cesium.Math.toRadians(-40),
-      roll: 0,
-    },
-    duration: 2,
-  });
 
   // 定时更新无人机面板信息（模拟速度/电量波动）
   demoInterval = setInterval(() => {
@@ -1177,7 +1485,10 @@ const createDemoFlights = () => {
     if (!routes || routes.length === 0) continue;
 
     // 每层随机 2~5 架，不超过可用航路数量
-    const pickCount = Math.min(routes.length, Math.floor(Math.random() * 4) + 2);
+    const pickCount = Math.min(
+      routes.length,
+      Math.floor(Math.random() * 4) + 2,
+    );
     // 均等步长从所有航路中均匀采样
     const step = routes.length / pickCount;
 
@@ -1186,19 +1497,22 @@ const createDemoFlights = () => {
       const positions = routes[idx];
       if (!positions || positions.length < 2) continue;
 
-      const totalTime = 40 + positions.length * 0.5;
+      const oneWayTime = 40 + positions.length * 0.5;
+      const resetHiddenTime = 2.5;
+      const cycleTime = oneWayTime + resetHiddenTime;
       const color = Cesium.Color.fromCssColorString(layer.color);
       const clockDuration = 400; // 与时钟 stopTime 保持一致
 
       // 随机错开相位，让各无人机不同步出发
-      const stagger = Math.random() * totalTime;
+      const stagger = Math.random() * cycleTime;
 
       const posProp = new Cesium.SampledPositionProperty();
-      // 从 stagger - totalTime 开始铺满整个时钟时长，保证任意时刻都有有效位置
-      for (let pass = -1; pass * totalTime + stagger < clockDuration; pass++) {
-        const passStart = pass * totalTime + stagger;
+      // 仅采样正向飞行，重置阶段通过隐藏无人机避免出现返程动画
+      for (let pass = -1; pass * cycleTime + stagger < clockDuration; pass++) {
+        const passStart = pass * cycleTime + stagger;
         for (let j = 0; j < positions.length; j++) {
-          const sampleTime = passStart + (totalTime * j) / (positions.length - 1);
+          const sampleTime =
+            passStart + (oneWayTime * j) / (positions.length - 1);
           const t = Cesium.JulianDate.addSeconds(
             startTime,
             sampleTime,
@@ -1212,11 +1526,19 @@ const createDemoFlights = () => {
         interpolationAlgorithm: Cesium.LinearApproximation,
       });
 
+      const droneVisibleProperty = new Cesium.CallbackProperty((time) => {
+        const elapsed =
+          Cesium.JulianDate.secondsDifference(time, startTime) - stagger;
+        const phase = ((elapsed % cycleTime) + cycleTime) % cycleTime;
+        return phase <= oneWayTime;
+      }, false);
+
       const droneName = `UAV-${String(droneId).padStart(3, "0")}`;
 
       const drone = viewer.entities.add({
         position: posProp,
         point: {
+          show: droneVisibleProperty,
           pixelSize: 12,
           color: color,
           outlineColor: Cesium.Color.WHITE,
@@ -1224,6 +1546,7 @@ const createDemoFlights = () => {
           scaleByDistance: new Cesium.NearFarScalar(500, 1.5, 80000, 0.5),
         },
         label: {
+          show: droneVisibleProperty,
           text: droneName,
           font: "11pt sans-serif",
           fillColor: Cesium.Color.WHITE,
@@ -1234,6 +1557,7 @@ const createDemoFlights = () => {
           scaleByDistance: new Cesium.NearFarScalar(500, 1.0, 80000, 0.3),
         },
         path: {
+          show: droneVisibleProperty,
           resolution: 1,
           material: color.withAlpha(0.35),
           width: 2,
@@ -1302,6 +1626,8 @@ const stopDemo = () => {
 
   routeLayersIndex.value = [];
   activeDrones.value = [];
+  demoRouteCount.value = 0;
+  demoRouteDistanceKm.value = 0;
   viewer.clock.shouldAnimate = false;
 
   addLog("已退出演示模式");
@@ -1317,6 +1643,9 @@ onMounted(() => {
   addLog("组件已挂载，准备初始化");
   console.log("容器元素:", cesiumContainer.value);
 
+  updateDashboardTime();
+  dashboardClock = setInterval(updateDashboardTime, 1000);
+
   // 使用延迟确保DOM完全渲染后再初始化
   setTimeout(() => {
     if (cesiumContainer.value) {
@@ -1330,6 +1659,10 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopDemo();
+  if (dashboardClock) {
+    clearInterval(dashboardClock);
+    dashboardClock = null;
+  }
   if (handler) {
     handler.destroy();
   }
@@ -1341,255 +1674,394 @@ onUnmounted(() => {
 
 <style scoped>
 .map-container {
-  width: 100%;
+  width: 100vw;
   height: 100vh;
   position: relative;
-  background: #888888;
-}
-
-.control-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 60px;
-  background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(10px);
-  border-bottom: 2px solid rgba(0, 198, 255, 0.3);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 20px;
-  z-index: 1000;
-}
-
-.left-controls,
-.right-controls {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.title {
-  font-size: 20px;
-  color: #00c6ff;
-  margin: 0;
-}
-
-.btn.active {
-  background: linear-gradient(135deg, #00c6ff 0%, #0072ff 100%);
-  box-shadow: 0 0 20px rgba(0, 198, 255, 0.5);
+  overflow: hidden;
+  background:
+    radial-gradient(
+      circle at 78% 24%,
+      rgba(39, 124, 255, 0.25),
+      transparent 42%
+    ),
+    radial-gradient(circle at 24% 78%, rgba(11, 74, 170, 0.3), transparent 44%),
+    #030b1d;
 }
 
 .cesium-viewer {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
 
-.info-panel {
+.hud-background-grid {
   position: absolute;
-  top: 80px;
+  inset: 0;
+  background:
+    linear-gradient(rgba(40, 114, 212, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(40, 114, 212, 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hud-top {
+  position: absolute;
+  top: 12px;
+  left: 20px;
   right: 20px;
-  width: 320px;
-  max-height: calc(100vh - 180px);
-  background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 20px;
-  overflow-y: auto;
-  z-index: 1000;
+  display: grid;
+  grid-template-columns: 360px minmax(360px, 1fr) 130px;
+  align-items: center;
+  gap: 14px;
+  z-index: 20;
 }
 
-.mode-info h3 {
-  color: #00c6ff;
-  margin-bottom: 10px;
+.hud-time {
+  padding: 12px 16px;
   font-size: 18px;
+  letter-spacing: 0.4px;
+  color: #d6ecff;
+  background: linear-gradient(
+    135deg,
+    rgba(7, 35, 96, 0.86),
+    rgba(8, 49, 132, 0.54)
+  );
+  border-radius: 10px;
+  text-shadow: 0 0 8px rgba(77, 184, 255, 0.5);
 }
 
-.mode-info p {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 14px;
-  line-height: 1.6;
-  margin-bottom: 20px;
+.hud-title-shell {
+  text-align: center;
+  padding: 10px 18px 12px;
+  border-radius: 14px;
+  background: linear-gradient(
+    90deg,
+    rgba(9, 38, 104, 0.9) 0%,
+    rgba(22, 94, 205, 0.75) 50%,
+    rgba(9, 38, 104, 0.9) 100%
+  );
+  clip-path: polygon(4% 0, 96% 0, 100% 50%, 96% 100%, 4% 100%, 0 50%);
+  box-shadow:
+    inset 0 -14px 20px rgba(35, 128, 255, 0.18),
+    0 6px 20px rgba(2, 18, 61, 0.45);
+}
+
+.hud-title-shell h1 {
+  margin: 0;
+  color: #e8f3ff;
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: 2px;
+}
+
+.hud-title-shell p {
+  margin: 4px 0 0;
+  font-size: 10px;
+  color: rgba(208, 231, 255, 0.75);
+  letter-spacing: 3px;
+}
+
+.power-btn {
+  justify-self: end;
+  width: 98px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(124, 191, 255, 0.6);
+  background: linear-gradient(
+    160deg,
+    rgba(17, 87, 194, 0.88),
+    rgba(4, 47, 124, 0.86)
+  );
+  color: #eef8ff;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.25s ease;
+  box-shadow: 0 0 14px rgba(56, 154, 255, 0.35);
+}
+
+.power-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 20px rgba(56, 154, 255, 0.65);
+}
+
+.hud-metric-strip {
+  position: absolute;
+  top: 90px;
+  left: 20px;
+  right: 20px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 16px;
+  background: rgba(3, 18, 53, 0.78);
+  border-radius: 12px;
+  z-index: 20;
+}
+
+.metric-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(92px, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+
+.metric-pill {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(104, 170, 255, 0.25);
+  background: linear-gradient(
+    160deg,
+    rgba(13, 53, 134, 0.46),
+    rgba(6, 29, 84, 0.22)
+  );
+}
+
+.metric-label {
+  display: block;
+  font-size: 11px;
+  color: rgba(190, 224, 255, 0.75);
+  margin-bottom: 4px;
+}
+
+.metric-value {
+  font-size: 16px;
+  color: #edfbff;
+  font-weight: 700;
+}
+
+.metric-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.building-source-switch {
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid rgba(134, 201, 255, 0.48);
+  background: rgba(4, 39, 103, 0.72);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+}
+
+.switch-label {
+  color: rgba(206, 236, 255, 0.88);
+  font-size: 12px;
+}
+
+.building-source-select {
+  height: 24px;
+  min-width: 118px;
+  border: 1px solid rgba(134, 201, 255, 0.42);
+  border-radius: 4px;
+  background: rgba(3, 25, 69, 0.95);
+  color: #d9f1ff;
+  font-size: 12px;
+  padding: 0 4px;
+  outline: none;
+}
+
+.map-container .btn.hud-btn {
+  background: linear-gradient(
+    160deg,
+    rgba(16, 96, 218, 0.88),
+    rgba(4, 46, 127, 0.9)
+  );
+  border: 1px solid rgba(139, 207, 255, 0.58);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 7px 12px;
+  min-height: 34px;
+}
+
+.map-container .btn.hud-btn:hover {
+  box-shadow: 0 6px 16px rgba(16, 145, 255, 0.38);
+}
+
+.map-container .btn.hud-btn.active {
+  background: linear-gradient(
+    160deg,
+    rgba(39, 177, 255, 0.96),
+    rgba(9, 82, 170, 0.94)
+  );
+}
+
+.map-container .btn.hud-btn.danger {
+  background: linear-gradient(
+    145deg,
+    rgba(221, 101, 58, 0.95),
+    rgba(161, 51, 25, 0.9)
+  );
+  border-color: rgba(255, 180, 128, 0.65);
+}
+
+.compact-panel {
+  position: absolute;
+  top: 170px;
+  bottom: 78px;
+  width: 320px;
+  right: 20px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+
+.compact-panel.is-demo-collapsed {
+  bottom: auto !important;
+  max-height: 156px;
+  overflow: hidden;
+}
+
+.hud-card {
+  background: linear-gradient(
+    165deg,
+    rgba(3, 28, 83, 0.88),
+    rgba(2, 15, 46, 0.82)
+  );
+  border-radius: 8px;
+  padding: 14px;
+  overflow-y: auto;
+  box-shadow: inset 0 0 20px rgba(16, 112, 255, 0.14);
+}
+
+.card-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.card-title-row h3 {
+  margin: 0;
+  color: #8fd8ff;
+  font-size: 16px;
+  letter-spacing: 0.5px;
+}
+
+.mode-tip {
+  color: rgba(164, 215, 255, 0.74);
+  font-size: 11px;
 }
 
 .route-info,
 .drone-list {
-  margin-top: 20px;
-}
-
-.route-info h4,
-.drone-list h4 {
-  color: #00c6ff;
-  margin-bottom: 15px;
-  font-size: 16px;
-}
-
-.route-info h5 {
-  color: #ffa500;
-  margin-bottom: 10px;
-  font-size: 14px;
+  margin-top: 8px;
 }
 
 .current-route {
-  background: rgba(255, 165, 0, 0.1);
-  border-left: 3px solid #ffa500;
-  padding: 10px;
-  margin-bottom: 15px;
-  border-radius: 4px;
+  background: rgba(255, 196, 90, 0.12);
+  border-left: 3px solid rgba(255, 192, 72, 0.9);
+  padding: 8px;
+  margin-bottom: 9px;
+  border-radius: 6px;
+}
+
+.current-route h5 {
+  color: #ffc470;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.info-item {
+  display: flex;
+  justify-content: space-between;
+}
+
+.info-item .label {
+  color: rgba(221, 235, 255, 0.75);
+  font-size: 12px;
+}
+
+.info-item .value {
+  color: #8fe5ff;
+  font-weight: 600;
+  font-size: 12px;
 }
 
 .routes-list {
-  max-height: 400px;
+  max-height: 240px;
   overflow-y: auto;
 }
 
 .route-item {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(14, 56, 129, 0.34);
+  border: 1px solid rgba(94, 170, 255, 0.28);
   border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
-  border-left: 3px solid #00c6ff;
-  transition: all 0.3s;
-}
-
-.route-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-  transform: translateX(5px);
+  padding: 8px;
+  margin-bottom: 8px;
 }
 
 .route-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .route-id {
-  font-weight: bold;
-  color: #00c6ff;
-  font-size: 14px;
+  color: #95daff;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .route-distance {
-  background: rgba(0, 198, 255, 0.2);
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 12px;
-  color: #00c6ff;
+  font-size: 11px;
+  color: #ffe89c;
 }
 
 .route-points {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
 }
 
 .point-info {
   display: flex;
   gap: 5px;
   margin-top: 4px;
+  color: rgba(194, 225, 255, 0.72);
 }
 
 .point-label {
-  font-weight: bold;
-  color: rgba(255, 255, 255, 0.8);
-  min-width: 25px;
+  color: rgba(233, 242, 255, 0.88);
 }
 
 .point-coord {
   flex: 1;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .empty-state {
-  color: rgba(255, 255, 255, 0.5);
-  font-style: italic;
+  padding: 14px;
   text-align: center;
-  padding: 20px;
-}
-
-.info-item {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.info-item .label {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 14px;
-}
-
-.info-item .value {
-  color: #00c6ff;
-  font-size: 14px;
-  font-weight: bold;
-}
-
-.drone-item {
-  background: rgba(255, 255, 255, 0.05);
+  color: rgba(182, 214, 247, 0.72);
+  font-size: 12px;
+  border: 1px dashed rgba(109, 177, 255, 0.28);
   border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
-  border-left: 3px solid #00c6ff;
 }
 
-.drone-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.drone-id {
-  font-weight: bold;
-  color: #ffff00;
-  font-size: 14px;
-}
-
-.drone-status {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.drone-status.flying {
-  background: rgba(0, 255, 127, 0.2);
-  color: #00ff7f;
-}
-
-.drone-info-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.7);
-  margin-top: 5px;
-}
-
-/* 无人机列表标题行 */
 .drone-list-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 15px;
+  margin-bottom: 9px;
 }
 
 .drone-list-header h4 {
-  color: #00c6ff;
-  font-size: 16px;
+  color: #9edcff;
+  font-size: 14px;
   margin: 0;
 }
 
-/* 图层面板标题操作区 */
-.layer-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* 折叠按钮 */
 .btn-collapse {
   width: 24px;
   height: 24px;
@@ -1597,9 +2069,9 @@ onUnmounted(() => {
   font-size: 11px;
   line-height: 24px;
   text-align: center;
-  background: rgba(0, 198, 255, 0.08);
-  border: 1px solid rgba(0, 198, 255, 0.4);
-  color: #00c6ff;
+  background: rgba(42, 132, 255, 0.17);
+  border: 1px solid rgba(124, 194, 255, 0.5);
+  color: #93d8ff;
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s;
@@ -1607,15 +2079,16 @@ onUnmounted(() => {
 }
 
 .btn-collapse:hover {
-  background: rgba(0, 198, 255, 0.22);
-  border-color: #00c6ff;
+  background: rgba(56, 146, 255, 0.28);
+  border-color: #75caff;
 }
 
-/* 可折叠内容区域 */
 .collapsible-body {
   overflow: hidden;
   max-height: 600px;
-  transition: max-height 0.35s ease, opacity 0.3s ease;
+  transition:
+    max-height 0.35s ease,
+    opacity 0.3s ease;
   opacity: 1;
 }
 
@@ -1624,27 +2097,181 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-/* 加载状态 */
-.loading-overlay {
+.drone-item {
+  background: rgba(14, 54, 126, 0.35);
+  border: 1px solid rgba(95, 165, 249, 0.24);
+  border-radius: 6px;
+  padding: 9px;
+  margin-bottom: 8px;
+}
+
+.drone-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 7px;
+}
+
+.drone-id {
+  font-weight: 700;
+  color: #fff2a0;
+  font-size: 12px;
+}
+
+.drone-status {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+
+.drone-status.flying {
+  background: rgba(0, 255, 127, 0.18);
+  color: #7affcf;
+}
+
+.drone-info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(197, 225, 255, 0.8);
+  margin-top: 4px;
+}
+
+.route-layer-panel {
+  position: absolute;
+  bottom: 78px;
+  left: 20px;
+  width: 290px;
+  max-height: 34vh;
+  background: rgba(2, 21, 62, 0.9);
+  border-radius: 8px;
+  padding: 12px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+}
+
+.layer-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.layer-panel-header h4 {
+  color: #8fd8ff;
+  font-size: 13px;
+  margin: 0;
+}
+
+.layer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-small {
+  padding: 5px 9px;
+  font-size: 11px;
+  background: rgba(45, 130, 237, 0.22);
+  border: 1px solid rgba(121, 186, 255, 0.45);
+  color: #a9e1ff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.layer-list {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.layer-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 12px;
+}
+
+.layer-item:hover {
+  background: rgba(54, 134, 233, 0.16);
+}
+
+.layer-item.disabled {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.layer-color {
+  width: 14px;
+  height: 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  transition:
+    filter 0.2s,
+    opacity 0.2s;
+}
+
+.layer-item.disabled .layer-color {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+.layer-label {
+  flex: 1;
+  color: rgba(219, 241, 255, 0.88);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layer-item.disabled .layer-label {
+  color: rgba(255, 255, 255, 0.38);
+  text-decoration: line-through;
+}
+
+.layer-toggle {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(93, 181, 255, 0.22);
+  color: #8fdcff;
+  min-width: 28px;
+  text-align: center;
+}
+
+.layer-item.disabled .layer-toggle {
+  background: rgba(255, 80, 80, 0.15);
+  color: #ff9191;
+}
+
+.loading-overlay,
+.error-overlay {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgba(2, 12, 36, 0.9);
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   align-items: center;
-  z-index: 2000;
+  justify-content: center;
+  z-index: 40;
+}
+
+.loading-overlay {
+  flex-direction: column;
   color: #00c6ff;
 }
 
 .loading-spinner {
   width: 50px;
   height: 50px;
-  border: 4px solid rgba(0, 198, 255, 0.2);
-  border-top-color: #00c6ff;
+  border: 4px solid rgba(100, 180, 255, 0.25);
+  border-top-color: #61d2ff;
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin-bottom: 20px;
@@ -1661,25 +2288,11 @@ onUnmounted(() => {
   margin: 0;
 }
 
-/* 错误提示 */
-.error-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.9);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 2000;
-}
-
 .error-content {
-  background: rgba(255, 68, 68, 0.1);
-  border: 2px solid #ff4444;
+  background: rgba(131, 37, 37, 0.22);
+  border: 2px solid rgba(255, 91, 91, 0.82);
   border-radius: 12px;
-  padding: 40px;
+  padding: 28px;
   max-width: 500px;
   text-align: center;
 }
@@ -1692,121 +2305,83 @@ onUnmounted(() => {
 
 .error-content p {
   color: rgba(255, 255, 255, 0.8);
-  margin-bottom: 20px;
+  margin: 10px 0 20px;
   line-height: 1.6;
 }
 
-.btn-small {
-  padding: 6px 12px;
-  font-size: 12px;
-  background: rgba(0, 198, 255, 0.1);
-  border: 1px solid #00c6ff;
-  color: #00c6ff;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s;
+@media (max-width: 1500px) {
+  .hud-top {
+    grid-template-columns: 300px minmax(320px, 1fr) 120px;
+  }
+
+  .compact-panel,
+  .route-layer-panel {
+    width: 258px;
+  }
 }
 
-.btn-small:hover {
-  background: rgba(0, 198, 255, 0.2);
+@media (max-width: 1180px) {
+  .hud-top {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .power-btn {
+    justify-self: start;
+  }
+
+  .hud-title-shell h1 {
+    font-size: 20px;
+  }
+
+  .hud-metric-strip {
+    top: 152px;
+    left: 20px;
+    right: 20px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .metric-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-actions {
+    flex-wrap: wrap;
+  }
+
+  .compact-panel {
+    top: 262px;
+    width: 42vw;
+    bottom: 80px;
+  }
+
+  .route-layer-panel {
+    width: 42vw;
+    bottom: 80px;
+  }
 }
 
-/* 航路图层控制面板 */
-.route-layer-panel {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
-  width: 260px;
-  max-height: calc(100vh - 100px);
-  background: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 15px;
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-}
+@media (max-width: 900px) {
+  .compact-panel {
+    width: calc(50vw - 16px);
+    top: 262px;
+    bottom: 78px;
+  }
 
-.layer-panel-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
+  .hud-time {
+    font-size: 15px;
+  }
 
-.layer-panel-header h4 {
-  color: #00c6ff;
-  font-size: 14px;
-  margin: 0;
-}
+  .hud-title-shell h1 {
+    font-size: 16px;
+    letter-spacing: 1px;
+  }
 
-.layer-list {
-  overflow-y: auto;
-  flex: 1;
-}
-
-.layer-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-  font-size: 12px;
-}
-
-.layer-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.layer-item.disabled {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.layer-color {
-  width: 14px;
-  height: 4px;
-  border-radius: 2px;
-  flex-shrink: 0;
-  transition: filter 0.2s, opacity 0.2s;
-}
-
-.layer-item.disabled .layer-color {
-  filter: grayscale(1);
-  opacity: 0.35;
-}
-
-.layer-label {
-  flex: 1;
-  color: rgba(255, 255, 255, 0.85);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: color 0.2s, text-decoration 0.2s;
-}
-
-.layer-item.disabled .layer-label {
-  color: rgba(255, 255, 255, 0.38);
-  text-decoration: line-through;
-  text-decoration-color: rgba(255, 255, 255, 0.25);
-}
-
-.layer-toggle {
-  font-size: 10px;
-  font-weight: bold;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: rgba(0, 198, 255, 0.15);
-  color: #00c6ff;
-  min-width: 28px;
-  text-align: center;
-  transition: all 0.2s;
-}
-
-.layer-item.disabled .layer-toggle {
-  background: rgba(255, 80, 80, 0.15);
-  color: #ff6060;
+  .route-layer-panel {
+    left: 10px;
+    width: calc(50vw - 16px);
+  }
 }
 
 /* Cesium 默认样式覆盖 */
