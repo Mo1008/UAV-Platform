@@ -622,6 +622,99 @@ const createBinaryMaskImageryProvider = (innerProvider, options = {}) => {
   };
 };
 
+const flipTileImageVertically = (image) => {
+  if (!image) return image;
+
+  const width = image.naturalWidth || image.width || image.displayWidth || 256;
+  const height =
+    image.naturalHeight || image.height || image.displayHeight || 256;
+
+  if (width === 0 || height === 0) return image;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return image;
+
+  ctx.translate(0, height);
+  ctx.scale(1, -1);
+  ctx.drawImage(image, 0, 0, width, height);
+  return canvas;
+};
+
+const createSelectiveVerticalFlipImageryProvider = (
+  innerProvider,
+  { levels = [] } = {},
+) => {
+  const levelSet = new Set(levels);
+  if (levelSet.size === 0) return innerProvider;
+
+  const renderTile = (image, level) => {
+    if (!levelSet.has(level)) return image;
+    return flipTileImageVertically(image);
+  };
+
+  return {
+    get tileWidth() {
+      return innerProvider.tileWidth;
+    },
+    get tileHeight() {
+      return innerProvider.tileHeight;
+    },
+    get maximumLevel() {
+      return innerProvider.maximumLevel;
+    },
+    get minimumLevel() {
+      return innerProvider.minimumLevel;
+    },
+    get tilingScheme() {
+      return innerProvider.tilingScheme;
+    },
+    get rectangle() {
+      return innerProvider.rectangle;
+    },
+    get tileDiscardPolicy() {
+      return innerProvider.tileDiscardPolicy;
+    },
+    get errorEvent() {
+      return innerProvider.errorEvent;
+    },
+    get ready() {
+      return innerProvider.ready;
+    },
+    get readyPromise() {
+      return innerProvider.readyPromise;
+    },
+    get credit() {
+      return innerProvider.credit;
+    },
+    get hasAlphaChannel() {
+      return true;
+    },
+    getTileCredits(x, y, level) {
+      return innerProvider.getTileCredits?.(x, y, level);
+    },
+    requestImage(x, y, level, request) {
+      const result = innerProvider.requestImage(x, y, level, request);
+      if (!result) return result;
+      if (typeof result.then === "function") {
+        return result.then((image) =>
+          image ? renderTile(image, level) : image,
+        );
+      }
+      return renderTile(result, level);
+    },
+    pickFeatures(x, y, level, longitude, latitude) {
+      if (typeof innerProvider.pickFeatures === "function") {
+        return innerProvider.pickFeatures(x, y, level, longitude, latitude);
+      }
+      return undefined;
+    },
+  };
+};
+
 const loadRasterConfig = async () => {
   try {
     const res = await fetch("/geo/raster/index.json", { cache: "no-store" });
@@ -669,9 +762,18 @@ const createTifImageryProvider = () => {
     credit: imagery.credit || "GeoTIFF",
   });
 
+  const minLevel = Number.isFinite(imagery.minimumLevel)
+    ? imagery.minimumLevel
+    : 0;
+  const maxLevel = Number.isFinite(imagery.maximumLevel)
+    ? imagery.maximumLevel
+    : 18;
+
   const renderMode = imagery.renderMode || "binary-mask";
+  let provider = baseProvider;
+
   if (renderMode === "binary-mask" && !tifDebugUseRawTiles.value) {
-    return createBinaryMaskImageryProvider(baseProvider, {
+    provider = createBinaryMaskImageryProvider(baseProvider, {
       threshold: Number.isFinite(imagery.maskThreshold)
         ? imagery.maskThreshold
         : 0,
@@ -684,7 +786,15 @@ const createTifImageryProvider = () => {
     });
   }
 
-  return baseProvider;
+  // 仅对最小和次小两个层级做上下翻转，避免影响其它缩放层级。
+  const flipLevels = [minLevel, minLevel + 1].filter(
+    (level) => level <= maxLevel,
+  );
+  provider = createSelectiveVerticalFlipImageryProvider(provider, {
+    levels: flipLevels,
+  });
+
+  return provider;
 };
 
 const buildTifTileUrl = ({ z, x, y, useReverseY = false } = {}) => {
