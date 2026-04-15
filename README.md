@@ -25,15 +25,15 @@
 
 ## 🏗️ 技术栈
 
-| 技术 | 版本 | 用途 |
-|------|------|------|
-| Vue 3 | ^3.4.0 | 前端框架 |
-| Vite | ^5.0.11 | 构建工具 |
-| Vue Router | ^4.2.5 | 路由管理 |
-| Pinia | ^2.1.7 | 状态管理 |
-| Cesium.js | ^1.114.0 | 3D 地理可视化 |
-| ECharts | ^5.5.0 | 数据图表 |
-| Axios | ^1.6.5 | HTTP 请求 |
+| 技术       | 版本     | 用途          |
+| ---------- | -------- | ------------- |
+| Vue 3      | ^3.4.0   | 前端框架      |
+| Vite       | ^5.0.11  | 构建工具      |
+| Vue Router | ^4.2.5   | 路由管理      |
+| Pinia      | ^2.1.7   | 状态管理      |
+| Cesium.js  | ^1.114.0 | 3D 地理可视化 |
+| ECharts    | ^5.5.0   | 数据图表      |
+| Axios      | ^1.6.5   | HTTP 请求     |
 
 ## 📁 项目结构
 
@@ -92,6 +92,21 @@ yarn dev
 
 访问 `http://localhost:3000` 即可查看应用。
 
+### GeoTIFF 影像与 DEM 接入
+
+项目已支持在地图页加载本地 TIF 影像和本地 DEM（量化网格地形）。
+
+1. 使用 GDAL 将 tif 转成切片并更新配置：
+
+```bash
+npm run convert:geotiff -- --input data/wuhan.tif --name wuhan-tif --minZoom 10 --maxZoom 18
+```
+
+2. 转换后的影像切片会写入 `public/geo/raster/imagery/<name>/`。
+3. 配置文件为 `public/geo/raster/index.json`，地图将按该文件加载影像。
+4. 若要启用本地 DEM，请将 Cesium quantized-mesh 地形放到 `public/geo/raster/terrain/<your-dem>/`，并在 `index.json` 的 `terrain.url` 指向对应目录。
+5. 打开地图页后，可通过顶部按钮切换 `TIF影像` 和 `本地DEM`。
+
 ### 构建生产版本
 
 ```bash
@@ -130,11 +145,11 @@ yarn preview
 
 ```javascript
 // 使用 Pinia 管理状态
-import { useDroneStore } from '@/stores/droneStore'
+import { useDroneStore } from "@/stores/droneStore";
 
 // ECharts 图表初始化
-import * as echarts from 'echarts'
-const chart = echarts.init(container)
+import * as echarts from "echarts";
+const chart = echarts.init(container);
 ```
 
 ### 2️⃣ 3D 航路可视化 (MapVisualization)
@@ -145,7 +160,7 @@ const chart = echarts.init(container)
 
 #### 模式 A：规划模式 📍
 
-- **操作方式**: 
+- **操作方式**:
   - 左键点击设置起点
   - 再次点击设置终点
   - 自动生成航路（带高度变化模拟避障）
@@ -169,27 +184,27 @@ const chart = echarts.init(container)
 
 ```javascript
 // Cesium 初始化
-import * as Cesium from 'cesium'
+import * as Cesium from "cesium";
 
 const viewer = new Cesium.Viewer(container, {
   terrainProvider: Cesium.createWorldTerrain(),
   // ...配置项
-})
+});
 
 // 设置武汉视角
 viewer.camera.flyTo({
-  destination: Cesium.Cartesian3.fromDegrees(114.3055, 30.5928, 50000)
-})
+  destination: Cesium.Cartesian3.fromDegrees(114.3055, 30.5928, 50000),
+});
 
 // 绘制航路
 viewer.entities.add({
   polyline: {
     positions: positions,
     material: new Cesium.PolylineGlowMaterialProperty({
-      color: Cesium.Color.CYAN
-    })
-  }
-})
+      color: Cesium.Color.CYAN,
+    }),
+  },
+});
 ```
 
 ## 📊 后端数据格式
@@ -213,14 +228,14 @@ viewer.entities.add({
       "heading": 45,
       "trajectory": [
         {
-          "longitude": 114.2800,
-          "latitude": 30.5500,
+          "longitude": 114.28,
+          "latitude": 30.55,
           "altitude": 120,
           "timestamp": "2026-02-12T10:25:00Z"
         },
         {
-          "longitude": 114.2850,
-          "latitude": 30.5520,
+          "longitude": 114.285,
+          "latitude": 30.552,
           "altitude": 135,
           "timestamp": "2026-02-12T10:26:00Z"
         }
@@ -246,25 +261,25 @@ viewer.entities.add({
 
 #### Drone 对象
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `id` | string | 无人机唯一标识 |
-| `name` | string | 无人机名称/任务名 |
-| `status` | string | 状态：flying/standby/maintenance |
-| `battery` | number | 电池电量百分比 (0-100) |
-| `signal` | number | 信号强度百分比 (0-100) |
-| `speed` | number | 飞行速度 (m/s) |
-| `altitude` | number | 当前高度 (m) |
-| `heading` | number | 航向角度 (0-360°) |
-| `trajectory` | array | 轨迹点数组 |
+| 字段         | 类型   | 说明                             |
+| ------------ | ------ | -------------------------------- |
+| `id`         | string | 无人机唯一标识                   |
+| `name`       | string | 无人机名称/任务名                |
+| `status`     | string | 状态：flying/standby/maintenance |
+| `battery`    | number | 电池电量百分比 (0-100)           |
+| `signal`     | number | 信号强度百分比 (0-100)           |
+| `speed`      | number | 飞行速度 (m/s)                   |
+| `altitude`   | number | 当前高度 (m)                     |
+| `heading`    | number | 航向角度 (0-360°)                |
+| `trajectory` | array  | 轨迹点数组                       |
 
 #### Trajectory Point 对象
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `longitude` | number | 经度 |
-| `latitude` | number | 纬度 |
-| `altitude` | number | 高度 (m) |
+| 字段        | 类型   | 说明            |
+| ----------- | ------ | --------------- |
+| `longitude` | number | 经度            |
+| `latitude`  | number | 纬度            |
+| `altitude`  | number | 高度 (m)        |
 | `timestamp` | string | ISO 8601 时间戳 |
 
 ## 🎨 UI 设计特色
@@ -293,10 +308,11 @@ viewer.entities.add({
 
 ```javascript
 // src/views/MapVisualization.vue
-Cesium.Ion.defaultAccessToken = 'YOUR_CESIUM_ION_TOKEN'
+Cesium.Ion.defaultAccessToken = "YOUR_CESIUM_ION_TOKEN";
 ```
 
 获取 Token:
+
 1. 访问 [Cesium Ion](https://cesium.com/ion/)
 2. 注册账号
 3. 创建 Access Token
@@ -323,29 +339,29 @@ Cesium.Ion.defaultAccessToken = 'YOUR_CESIUM_ION_TOKEN'
 1. 创建 API 服务文件 `src/api/drone.js`:
 
 ```javascript
-import axios from 'axios'
+import axios from "axios";
 
-const API_BASE_URL = 'http://your-backend-api.com'
+const API_BASE_URL = "http://your-backend-api.com";
 
 export const fetchDroneData = () => {
-  return axios.get(`${API_BASE_URL}/api/drones`)
-}
+  return axios.get(`${API_BASE_URL}/api/drones`);
+};
 
 export const fetchStatistics = () => {
-  return axios.get(`${API_BASE_URL}/api/statistics`)
-}
+  return axios.get(`${API_BASE_URL}/api/statistics`);
+};
 ```
 
 2. 在组件中使用:
 
 ```javascript
-import { fetchDroneData } from '@/api/drone'
+import { fetchDroneData } from "@/api/drone";
 
 // 加载真实数据
 const loadRealData = async () => {
-  const response = await fetchDroneData()
-  activeDrones.value = response.data.drones
-}
+  const response = await fetchDroneData();
+  activeDrones.value = response.data.drones;
+};
 ```
 
 ## 🐛 常见问题
@@ -355,6 +371,7 @@ const loadRealData = async () => {
 **问题**: 地图显示空白或报错
 
 **解决方案**:
+
 - 检查 Cesium Ion Token 是否正确配置
 - 确认网络连接正常
 - 尝试使用离线地形数据
@@ -364,6 +381,7 @@ const loadRealData = async () => {
 **问题**: 图表容器存在但无内容
 
 **解决方案**:
+
 - 确保容器有明确的宽高
 - 在 DOM 挂载后初始化图表（使用 `onMounted`）
 - 检查数据格式是否正确
@@ -373,6 +391,7 @@ const loadRealData = async () => {
 **问题**: 从地图页切换后性能下降
 
 **解决方案**:
+
 - 在 `onUnmounted` 中正确销毁 Cesium Viewer
 - 清理定时器和事件监听器
 

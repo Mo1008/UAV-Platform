@@ -23,6 +23,22 @@ npm run dev
 
 浏览器自动打开 `http://localhost:3000`
 
+### GeoTIFF 快速接入（可选）
+
+```bash
+# 先将你的 tif 转为前端可加载的瓦片
+npm run convert:geotiff -- --input data/wuhan.tif --name wuhan-tif --minZoom 10 --maxZoom 18
+
+# 再启动项目
+npm run dev
+```
+
+说明：
+
+1. 影像切片输出到 `public/geo/raster/imagery/wuhan-tif/`。
+2. 配置写入 `public/geo/raster/index.json`。
+3. 地图页顶部新增 `TIF影像` 与 `本地DEM` 按钮；本地 DEM 需要先准备 quantized-mesh 地形并配置 `terrain.url`。
+
 ### 第3步: 探索功能
 
 1. **查看综合态势看板** - 默认首页
@@ -97,7 +113,7 @@ npm run dev
 5. 替换第 186 行的 Token:
 
 ```javascript
-Cesium.Ion.defaultAccessToken = '你的Token'
+Cesium.Ion.defaultAccessToken = "你的Token";
 ```
 
 ## 🎨 自定义配置
@@ -109,11 +125,11 @@ Cesium.Ion.defaultAccessToken = '你的Token'
 ```javascript
 viewer.camera.flyTo({
   destination: Cesium.Cartesian3.fromDegrees(
-    116.4074,  // 北京经度
-    39.9042,   // 北京纬度
-    50000
-  )
-})
+    116.4074, // 北京经度
+    39.9042, // 北京纬度
+    50000,
+  ),
+});
 ```
 
 ### 修改主题颜色
@@ -122,7 +138,7 @@ viewer.camera.flyTo({
 
 ```css
 :root {
-  --primary-color: #00c6ff;  /* 主色调 */
+  --primary-color: #00c6ff; /* 主色调 */
   --secondary-color: #667eea; /* 辅助色 */
 }
 ```
@@ -133,11 +149,11 @@ viewer.camera.flyTo({
 
 ```javascript
 const statistics = ref({
-  totalDrones: 1250,    // 总数
-  onlineDrones: 1186,   // 在线数
-  flyingDrones: 847,    // 飞行中
-  onlineRate: 94.9      // 在线率
-})
+  totalDrones: 1250, // 总数
+  onlineDrones: 1186, // 在线数
+  flyingDrones: 847, // 飞行中
+  onlineRate: 94.9, // 在线率
+});
 ```
 
 ## 📊 接入真实数据
@@ -151,28 +167,28 @@ const statistics = ref({
 创建 `src/api/drone.js`:
 
 ```javascript
-import axios from 'axios'
+import axios from "axios";
 
-const API_BASE = 'http://your-backend.com/api'
+const API_BASE = "http://your-backend.com/api";
 
 export const getDrones = () => {
-  return axios.get(`${API_BASE}/drones`)
-}
+  return axios.get(`${API_BASE}/drones`);
+};
 
 export const getDroneTrajectory = (id) => {
-  return axios.get(`${API_BASE}/drones/${id}/trajectory`)
-}
+  return axios.get(`${API_BASE}/drones/${id}/trajectory`);
+};
 ```
 
 在组件中使用:
 
 ```javascript
-import { getDrones } from '@/api/drone'
+import { getDrones } from "@/api/drone";
 
 const loadDrones = async () => {
-  const response = await getDrones()
-  activeDrones.value = response.data
-}
+  const response = await getDrones();
+  activeDrones.value = response.data;
+};
 ```
 
 ### 方法3: 使用 WebSocket 实时推送
@@ -180,21 +196,21 @@ const loadDrones = async () => {
 创建 `src/composables/useWebSocket.js`:
 
 ```javascript
-import { ref } from 'vue'
+import { ref } from "vue";
 
 export function useDroneWebSocket() {
-  const ws = new WebSocket('ws://your-backend.com/ws/drones')
-  const drones = ref([])
+  const ws = new WebSocket("ws://your-backend.com/ws/drones");
+  const drones = ref([]);
 
   ws.onmessage = (event) => {
-    const data = JSON.parse(event.data)
-    
-    if (data.type === 'position_update') {
-      updateDronePosition(data.droneId, data.position)
-    }
-  }
+    const data = JSON.parse(event.data);
 
-  return { drones }
+    if (data.type === "position_update") {
+      updateDronePosition(data.droneId, data.position);
+    }
+  };
+
+  return { drones };
 }
 ```
 
@@ -215,6 +231,7 @@ npm run preview
 ### Q1: npm install 失败
 
 **解决方案**:
+
 ```bash
 # 清除缓存
 npm cache clean --force
@@ -231,6 +248,7 @@ npm install
 **原因**: Cesium 资源较大 (~100MB)
 
 **解决方案**:
+
 - 首次加载需要耐心等待
 - 后续会有缓存，速度正常
 - 可以使用离线地形数据
@@ -238,6 +256,7 @@ npm install
 ### Q3: 地图显示空白
 
 **检查清单**:
+
 1. ✅ Token 是否配置正确
 2. ✅ 网络是否正常
 3. ✅ 浏览器控制台是否有错误
@@ -246,6 +265,7 @@ npm install
 ### Q4: 图表不显示
 
 **解决方案**:
+
 ```javascript
 // 确保容器有宽高
 .chart {
@@ -264,14 +284,15 @@ onMounted(() => {
 ### Q5: 性能卡顿
 
 **优化建议**:
+
 1. 减少同时显示的无人机数量
 2. 降低轨迹点密度
 3. 关闭不必要的 Cesium 效果:
 
 ```javascript
-viewer.scene.fog.enabled = false
-viewer.scene.skyAtmosphere.show = false
-viewer.scene.globe.maximumScreenSpaceError = 2
+viewer.scene.fog.enabled = false;
+viewer.scene.skyAtmosphere.show = false;
+viewer.scene.globe.maximumScreenSpaceError = 2;
 ```
 
 ## 🔗 相关资源

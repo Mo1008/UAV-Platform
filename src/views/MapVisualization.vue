@@ -53,6 +53,34 @@
           底图
         </button>
         <button
+          :class="['btn', 'hud-btn', { active: tifImageryEnabled }]"
+          :disabled="!rasterImageryReady"
+          @click="toggleTifImagery"
+        >
+          {{ tifImageryBtnLabel }}
+        </button>
+        <button
+          :class="['btn', 'hud-btn', { active: !tifDebugUseRawTiles }]"
+          :disabled="!rasterImageryReady"
+          @click="toggleTifRenderAB"
+        >
+          {{ tifRenderModeBtnLabel }}
+        </button>
+        <button
+          :class="['btn', 'hud-btn', { active: tifDebugReverseY }]"
+          :disabled="!rasterImageryReady"
+          @click="toggleTifYDirectionAB"
+        >
+          {{ tifYDirectionBtnLabel }}
+        </button>
+        <button
+          :class="['btn', 'hud-btn', { active: localDemEnabled }]"
+          :disabled="!localDemReady"
+          @click="toggleLocalDem"
+        >
+          {{ localDemBtnLabel }}
+        </button>
+        <button
           v-if="mode === 'planning' && allRoutes.length > 0"
           class="btn hud-btn danger"
           @click="clearRoute"
@@ -233,11 +261,20 @@ let viewer = null;
 let handler = null;
 const loadingError = ref(null);
 const isLoading = ref(true);
+const tifImageryEnabled = ref(false);
+const localDemEnabled = ref(false);
+const rasterConfig = ref(null);
+const tifDebugUseRawTiles = ref(false);
+const tifDebugReverseY = ref(false);
 
 // 底图控制
 const showBasemap = ref(true);
 let basemapLayer = null;
 let basemapLabelLayer = null;
+let tifImageryLayer = null;
+let localTerrainProvider = null;
+let worldTerrainProvider = null;
+let fallbackTerrainProvider = null;
 const selectedBuildingSource = ref("local");
 const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || "";
 const googleApiKeyReady = !!googleMapsApiKey;
@@ -301,6 +338,32 @@ const routeMetricDistance = computed(() =>
     : demoRouteDistanceKm.value.toFixed(1),
 );
 
+const rasterImageryReady = computed(() => {
+  const imagery = rasterConfig.value?.imagery;
+  return !!imagery?.urlTemplate && imagery.available !== false;
+});
+
+const localDemReady = computed(() => {
+  const terrain = rasterConfig.value?.terrain;
+  return !!terrain?.url && terrain.available === true;
+});
+
+const tifImageryBtnLabel = computed(() =>
+  rasterImageryReady.value ? "TIF影像" : "TIF影像(未就绪)",
+);
+
+const tifRenderModeBtnLabel = computed(() =>
+  tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染",
+);
+
+const tifYDirectionBtnLabel = computed(() =>
+  tifDebugReverseY.value ? "Y反向(TMS)" : "Y正向(XYZ)",
+);
+
+const localDemBtnLabel = computed(() =>
+  localDemReady.value ? "本地DEM" : "本地DEM(未就绪)",
+);
+
 const calcLineDistanceKm = (coordsArr, height) => {
   if (!coordsArr || coordsArr.length < 2) return 0;
   let totalMeters = 0;
@@ -359,6 +422,484 @@ const createTiandituImageryProvider = (style) =>
     maximumLevel: 18,
     credit: "天地图",
   });
+
+const normalizePublicPath = (value) => {
+  if (!value) return "";
+  if (value.startsWith("http://") || value.startsWith("https://")) {
+    return value;
+  }
+  if (value.startsWith("/")) return value;
+  return `/${value.replace(/^\/+/, "")}`;
+};
+
+const getRasterRectangle = (bounds) => {
+  if (!Array.isArray(bounds) || bounds.length !== 4) return undefined;
+  const [west, south, east, north] = bounds;
+  if ([west, south, east, north].some((v) => typeof v !== "number")) {
+    return undefined;
+  }
+  return Cesium.Rectangle.fromDegrees(west, south, east, north);
+};
+
+const flyToRasterBounds = (bounds) => {
+  if (!viewer) return;
+  const rectangle = getRasterRectangle(bounds);
+  if (!rectangle) return;
+
+  viewer.camera.flyTo({
+    destination: rectangle,
+    duration: 1.5,
+  });
+};
+
+const hexToRgb = (hexColor) => {
+  if (typeof hexColor !== "string") return [0, 255, 0];
+  const match = hexColor.trim().match(/^#?([0-9a-fA-F]{6})$/);
+  if (!match) return [0, 255, 0];
+  const hex = match[1];
+  return [
+    Number.parseInt(hex.slice(0, 2), 16),
+    Number.parseInt(hex.slice(2, 4), 16),
+    Number.parseInt(hex.slice(4, 6), 16),
+  ];
+};
+
+const buildBinaryMaskTile = (
+  image,
+  {
+    threshold = 0,
+    color = [0, 255, 0],
+    invert = false,
+    noDataValue = null,
+    opacity = 255,
+  },
+) => {
+  if (!image) return image;
+
+  // 兼容 HTMLImageElement、ImageBitmap、OffscreenCanvas、HTMLCanvasElement
+  const width = image.naturalWidth || image.width || image.displayWidth || 256;
+  const height =
+    image.naturalHeight || image.height || image.displayHeight || 256;
+
+  if (width === 0 || height === 0) {
+    console.warn("[TIF] buildBinaryMaskTile: image has zero size, skipping");
+    return image;
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return image;
+
+  const safeThreshold = Math.max(0, Math.min(255, Math.trunc(threshold)));
+  const safeNoDataValue = Number.isFinite(noDataValue)
+    ? Math.max(0, Math.min(255, Math.trunc(noDataValue)))
+    : null;
+  const safeOpacity = Number.isFinite(opacity)
+    ? Math.max(0, Math.min(255, Math.trunc(opacity)))
+    : 255;
+
+  // 关闭 alpha 预乘，确保读出原始像素值
+  ctx.globalCompositeOperation = "copy";
+  // 二值掩膜避免线性插值带来的边缘抖动
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, 0, 0, width, height);
+  const imageData = ctx.getImageData(0, 0, width, height);
+  const data = imageData.data;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const a = data[i + 3];
+
+    if (a === 0) {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+      continue;
+    }
+
+    const rgbVal = Math.max(r, g, b);
+    if (safeNoDataValue !== null && rgbVal === safeNoDataValue) {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+      continue;
+    }
+
+    const isForeground = invert
+      ? rgbVal <= safeThreshold
+      : rgbVal > safeThreshold;
+
+    if (isForeground) {
+      data[i] = color[0];
+      data[i + 1] = color[1];
+      data[i + 2] = color[2];
+      data[i + 3] = safeOpacity;
+    } else {
+      data[i] = 0;
+      data[i + 1] = 0;
+      data[i + 2] = 0;
+      data[i + 3] = 0;
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+  return canvas;
+};
+
+const createBinaryMaskImageryProvider = (innerProvider, options = {}) => {
+  const renderTile = (image) =>
+    buildBinaryMaskTile(image, {
+      threshold: Number.isFinite(options.threshold) ? options.threshold : 0,
+      color: options.color || [0, 255, 0],
+      invert: options.invert === true,
+      noDataValue: Number.isFinite(options.noDataValue)
+        ? options.noDataValue
+        : null,
+      opacity: Number.isFinite(options.opacity) ? options.opacity : 255,
+    });
+
+  return {
+    get tileWidth() {
+      return innerProvider.tileWidth;
+    },
+    get tileHeight() {
+      return innerProvider.tileHeight;
+    },
+    get maximumLevel() {
+      return innerProvider.maximumLevel;
+    },
+    get minimumLevel() {
+      return innerProvider.minimumLevel;
+    },
+    get tilingScheme() {
+      return innerProvider.tilingScheme;
+    },
+    get rectangle() {
+      return innerProvider.rectangle;
+    },
+    get tileDiscardPolicy() {
+      return innerProvider.tileDiscardPolicy;
+    },
+    get errorEvent() {
+      return innerProvider.errorEvent;
+    },
+    get ready() {
+      return innerProvider.ready;
+    },
+    get readyPromise() {
+      return innerProvider.readyPromise;
+    },
+    get credit() {
+      return innerProvider.credit;
+    },
+    get hasAlphaChannel() {
+      return true;
+    },
+    getTileCredits(x, y, level) {
+      return innerProvider.getTileCredits?.(x, y, level);
+    },
+    requestImage(x, y, level, request) {
+      const result = innerProvider.requestImage(x, y, level, request);
+      if (!result) return result;
+      if (typeof result.then === "function") {
+        return result.then((image) => (image ? renderTile(image) : image));
+      }
+      return renderTile(result);
+    },
+    pickFeatures(x, y, level, longitude, latitude) {
+      if (typeof innerProvider.pickFeatures === "function") {
+        return innerProvider.pickFeatures(x, y, level, longitude, latitude);
+      }
+      return undefined;
+    },
+  };
+};
+
+const loadRasterConfig = async () => {
+  try {
+    const res = await fetch("/geo/raster/index.json", { cache: "no-store" });
+    if (!res.ok) {
+      rasterConfig.value = null;
+      addLog("未检测到 GeoTIFF 配置，跳过 TIF/DEM 接入", "warning");
+      return;
+    }
+    const config = await res.json();
+    rasterConfig.value = config;
+    addLog("GeoTIFF 配置已加载", "success");
+  } catch (e) {
+    rasterConfig.value = null;
+    addLog(`GeoTIFF 配置读取失败: ${e.message}`, "warning");
+  }
+};
+
+const createTifImageryProvider = () => {
+  const imagery = rasterConfig.value?.imagery;
+  if (!imagery?.urlTemplate) return null;
+  const versionTag = rasterConfig.value?.updatedAt || "1";
+  const normalizedUrl = normalizePublicPath(imagery.urlTemplate);
+  const baseUrl = tifDebugReverseY.value
+    ? normalizedUrl.replace("{y}", "{reverseY}")
+    : normalizedUrl;
+  const urlWithVersion = baseUrl.includes("?")
+    ? `${baseUrl}&v=${encodeURIComponent(versionTag)}`
+    : `${baseUrl}?v=${encodeURIComponent(versionTag)}`;
+
+  const scheme =
+    imagery.tilingScheme === "geographic"
+      ? new Cesium.GeographicTilingScheme()
+      : new Cesium.WebMercatorTilingScheme();
+
+  const baseProvider = new Cesium.UrlTemplateImageryProvider({
+    url: urlWithVersion,
+    tilingScheme: scheme,
+    minimumLevel: Number.isFinite(imagery.minimumLevel)
+      ? imagery.minimumLevel
+      : 0,
+    maximumLevel: Number.isFinite(imagery.maximumLevel)
+      ? imagery.maximumLevel
+      : 18,
+    rectangle: getRasterRectangle(imagery.bounds),
+    credit: imagery.credit || "GeoTIFF",
+  });
+
+  const renderMode = imagery.renderMode || "binary-mask";
+  if (renderMode === "binary-mask" && !tifDebugUseRawTiles.value) {
+    return createBinaryMaskImageryProvider(baseProvider, {
+      threshold: Number.isFinite(imagery.maskThreshold)
+        ? imagery.maskThreshold
+        : 0,
+      color: hexToRgb(imagery.maskColor || "#00ff00"),
+      invert: imagery.maskInvert === true,
+      noDataValue: Number.isFinite(imagery.maskNoDataValue)
+        ? imagery.maskNoDataValue
+        : null,
+      opacity: Number.isFinite(imagery.maskOpacity) ? imagery.maskOpacity : 255,
+    });
+  }
+
+  return baseProvider;
+};
+
+const buildTifTileUrl = ({ z, x, y, useReverseY = false } = {}) => {
+  const imagery = rasterConfig.value?.imagery;
+  if (!imagery?.urlTemplate) return "";
+
+  const versionTag = rasterConfig.value?.updatedAt || "1";
+  const normalizedUrl = normalizePublicPath(imagery.urlTemplate);
+  const yToken = useReverseY ? "{reverseY}" : "{y}";
+  const templatedUrl = normalizedUrl
+    .replace("{z}", String(z))
+    .replace("{x}", String(x))
+    .replace("{y}", yToken)
+    .replace("{reverseY}", String(y));
+
+  return templatedUrl.includes("?")
+    ? `${templatedUrl}&v=${encodeURIComponent(versionTag)}`
+    : `${templatedUrl}?v=${encodeURIComponent(versionTag)}`;
+};
+
+const probeTifTilesForYDirection = async (useReverseY) => {
+  const imagery = rasterConfig.value?.imagery;
+  if (!imagery?.urlTemplate || !Array.isArray(imagery.bounds)) return true;
+
+  const [west, south, east, north] = imagery.bounds;
+  if ([west, south, east, north].some((v) => typeof v !== "number")) {
+    return true;
+  }
+
+  const scheme =
+    imagery.tilingScheme === "geographic"
+      ? new Cesium.GeographicTilingScheme()
+      : new Cesium.WebMercatorTilingScheme();
+
+  const level = Number.isFinite(imagery.minimumLevel)
+    ? imagery.minimumLevel
+    : 0;
+  const points = [
+    Cesium.Cartographic.fromDegrees((west + east) / 2, (south + north) / 2),
+    Cesium.Cartographic.fromDegrees(west, north),
+    Cesium.Cartographic.fromDegrees(east, south),
+  ];
+
+  for (const p of points) {
+    const tileXY = scheme.positionToTileXY(p, level);
+    if (!tileXY) continue;
+
+    const y = useReverseY
+      ? scheme.getNumberOfYTilesAtLevel(level) - 1 - tileXY.y
+      : tileXY.y;
+
+    const url = buildTifTileUrl({
+      z: level,
+      x: tileXY.x,
+      y,
+      useReverseY,
+    });
+    if (!url) continue;
+
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (res.ok) {
+        return true;
+      }
+    } catch (e) {
+      // Ignore transient probe failures and continue trying other points.
+    }
+  }
+
+  return false;
+};
+
+const mountTifImageryLayer = ({
+  flyToBounds = false,
+  reason = "加载",
+} = {}) => {
+  if (!viewer || !rasterImageryReady.value) return false;
+
+  const provider = createTifImageryProvider();
+  if (!provider) return false;
+
+  tifImageryLayer = viewer.imageryLayers.addImageryProvider(provider);
+  tifImageryLayer.show = true;
+
+  const isBinaryMask =
+    (rasterConfig.value?.imagery?.renderMode || "binary-mask") ===
+      "binary-mask" && !tifDebugUseRawTiles.value;
+
+  tifImageryLayer.alpha = isBinaryMask
+    ? 1
+    : Number(rasterConfig.value?.imagery?.alpha) > 0
+      ? Number(rasterConfig.value?.imagery?.alpha)
+      : 0.8;
+
+  if (isBinaryMask) {
+    tifImageryLayer.minificationFilter =
+      Cesium.TextureMinificationFilter.NEAREST;
+    tifImageryLayer.magnificationFilter =
+      Cesium.TextureMagnificationFilter.NEAREST;
+  }
+
+  if (flyToBounds && rasterConfig.value?.imagery?.bounds) {
+    flyToRasterBounds(rasterConfig.value.imagery.bounds);
+  }
+
+  addLog(
+    `TIF 影像已${reason} (${tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染"} / ${tifDebugReverseY.value ? "Y反向" : "Y正向"})`,
+    "success",
+  );
+  return true;
+};
+
+const refreshTifImageryLayer = () => {
+  if (!viewer || !rasterImageryReady.value || !tifImageryEnabled.value) return;
+  try {
+    if (tifImageryLayer) {
+      viewer.imageryLayers.remove(tifImageryLayer, true);
+      tifImageryLayer = null;
+    }
+    mountTifImageryLayer({ reason: "重载" });
+  } catch (e) {
+    addLog(`TIF 影像重载失败: ${e.message}`, "warning");
+  }
+};
+
+const toggleTifRenderAB = () => {
+  if (!rasterImageryReady.value) return;
+  tifDebugUseRawTiles.value = !tifDebugUseRawTiles.value;
+  addLog(
+    `TIF渲染模式切换为: ${tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染"}`,
+    "info",
+  );
+  refreshTifImageryLayer();
+};
+
+const toggleTifYDirectionAB = async () => {
+  if (!rasterImageryReady.value) return;
+
+  const nextUseReverseY = !tifDebugReverseY.value;
+  if (nextUseReverseY) {
+    const hasReverseYTiles = await probeTifTilesForYDirection(true);
+    if (!hasReverseYTiles) {
+      addLog(
+        "Y反向(TMS)未命中可用瓦片，当前目录很可能是XYZ编号；已保持Y正向(XYZ)",
+        "warning",
+      );
+      tifDebugReverseY.value = false;
+      refreshTifImageryLayer();
+      return;
+    }
+  }
+
+  tifDebugReverseY.value = nextUseReverseY;
+  addLog(
+    `TIF Y方向切换为: ${tifDebugReverseY.value ? "反向(TMS)" : "正向(XYZ)"}`,
+    "info",
+  );
+  refreshTifImageryLayer();
+};
+
+const toggleTifImagery = () => {
+  if (!viewer || !rasterImageryReady.value) return;
+
+  if (tifImageryEnabled.value) {
+    if (tifImageryLayer) {
+      viewer.imageryLayers.remove(tifImageryLayer, true);
+      tifImageryLayer = null;
+    }
+    tifImageryEnabled.value = false;
+    addLog("TIF 影像已关闭");
+    return;
+  }
+
+  try {
+    const mounted = mountTifImageryLayer({ flyToBounds: true, reason: "加载" });
+    if (!mounted) return;
+    tifImageryEnabled.value = true;
+    if ((rasterConfig.value?.imagery?.minimumLevel || 0) > 0) {
+      addLog(
+        `当前瓦片最小层级为 ${rasterConfig.value.imagery.minimumLevel}，已自动定位到数据范围`,
+        "info",
+      );
+    }
+  } catch (e) {
+    addLog(`TIF 影像加载失败: ${e.message}`, "warning");
+  }
+};
+
+const getDefaultTerrainProvider = () =>
+  worldTerrainProvider || fallbackTerrainProvider;
+
+const toggleLocalDem = async () => {
+  if (!viewer || !localDemReady.value) return;
+
+  if (localDemEnabled.value) {
+    viewer.terrainProvider = getDefaultTerrainProvider();
+    localDemEnabled.value = false;
+    addLog("已切回默认地形");
+    return;
+  }
+
+  try {
+    if (!localTerrainProvider) {
+      localTerrainProvider = await Cesium.CesiumTerrainProvider.fromUrl(
+        normalizePublicPath(rasterConfig.value.terrain.url),
+      );
+    }
+    viewer.terrainProvider = localTerrainProvider;
+    localDemEnabled.value = true;
+    addLog("本地 DEM 地形已启用", "success");
+  } catch (e) {
+    localTerrainProvider = null;
+    addLog(`本地 DEM 加载失败: ${e.message}`, "warning");
+  }
+};
 
 const addChineseLabelLayer = () => {
   if (!viewer || !tiandituToken) return;
@@ -556,13 +1097,16 @@ const initCesium = async () => {
     // 使用 World Terrain，OSM 建筑底部高度基于真实地形，必须两者匹配
     addLog("加载世界地形...");
     let terrainProvider;
+    fallbackTerrainProvider = new Cesium.EllipsoidTerrainProvider();
+    worldTerrainProvider = null;
     try {
-      terrainProvider = await Cesium.createWorldTerrainAsync({
+      worldTerrainProvider = await Cesium.createWorldTerrainAsync({
         requestVertexNormals: true,
       });
+      terrainProvider = worldTerrainProvider;
       addLog("世界地形加载成功", "success");
     } catch (e) {
-      terrainProvider = new Cesium.EllipsoidTerrainProvider();
+      terrainProvider = fallbackTerrainProvider;
       addLog("地形加载失败，使用椭球体", "warning");
     }
 
@@ -658,6 +1202,15 @@ const initCesium = async () => {
       flyTo: true,
       fallbackToOsm: true,
     });
+
+    await loadRasterConfig();
+
+    if (rasterConfig.value?.imagery?.enabledByDefault) {
+      toggleTifImagery();
+    }
+    if (rasterConfig.value?.terrain?.enabledByDefault) {
+      await toggleLocalDem();
+    }
 
     // 设置鼠标事件监听
     addLog("设置鼠标事件监听");
@@ -1667,6 +2220,12 @@ onUnmounted(() => {
     handler.destroy();
   }
   if (viewer) {
+    if (tifImageryLayer) {
+      try {
+        viewer.imageryLayers.remove(tifImageryLayer, true);
+      } catch (e) {}
+      tifImageryLayer = null;
+    }
     viewer.destroy();
   }
 });
@@ -1892,6 +2451,12 @@ onUnmounted(() => {
     rgba(39, 177, 255, 0.96),
     rgba(9, 82, 170, 0.94)
   );
+}
+
+.map-container .btn.hud-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .map-container .btn.hud-btn.danger {

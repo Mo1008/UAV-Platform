@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "source": "GeoTIFF offline pipeline",
+  "updatedAt": "2026-04-15T15:30:00.000Z",
+  "imagery": {
+    "available": true,
+    "enabledByDefault": false,
+    "label": "low-risk-mask",
+    "credit": "Local GeoTIFF",
+    "renderMode": "binary-mask",
+    "maskThreshold": 0,
+    "maskInvert": true,
+    "maskNoDataValue": 3,
+    "maskOpacity": 255,
+    "maskColor": "#00ff00",
+    "tilingScheme": "webmercator",
+    "minimumLevel": 12,
+    "maximumLevel": 18,
+    "alpha": 0.82,
+    "urlTemplate": "/geo/raster/imagery/low-risk-mask/{z}/{x}/{y}.png",
+    "bounds": [114.1519706, 30.4589559, 114.4561035, 30.697686]
+  },
+  "terrain": {
+    "available": false,
+    "enabledByDefault": false,
+    "url": "/geo/raster/terrain/wuhan-dem/",
+    "note": "Place Cesium terrain tiles here or set --terrainUrl."
+  }
+}
