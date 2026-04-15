@@ -60,20 +60,6 @@
           {{ tifImageryBtnLabel }}
         </button>
         <button
-          :class="['btn', 'hud-btn', { active: !tifDebugUseRawTiles }]"
-          :disabled="!rasterImageryReady"
-          @click="toggleTifRenderAB"
-        >
-          {{ tifRenderModeBtnLabel }}
-        </button>
-        <button
-          :class="['btn', 'hud-btn', { active: tifDebugReverseY }]"
-          :disabled="!rasterImageryReady"
-          @click="toggleTifYDirectionAB"
-        >
-          {{ tifYDirectionBtnLabel }}
-        </button>
-        <button
           :class="['btn', 'hud-btn', { active: localDemEnabled }]"
           :disabled="!localDemReady"
           @click="toggleLocalDem"
@@ -264,8 +250,6 @@ const isLoading = ref(true);
 const tifImageryEnabled = ref(false);
 const localDemEnabled = ref(false);
 const rasterConfig = ref(null);
-const tifDebugUseRawTiles = ref(false);
-const tifDebugReverseY = ref(false);
 
 // 底图控制
 const showBasemap = ref(true);
@@ -349,15 +333,7 @@ const localDemReady = computed(() => {
 });
 
 const tifImageryBtnLabel = computed(() =>
-  rasterImageryReady.value ? "TIF影像" : "TIF影像(未就绪)",
-);
-
-const tifRenderModeBtnLabel = computed(() =>
-  tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染",
-);
-
-const tifYDirectionBtnLabel = computed(() =>
-  tifDebugReverseY.value ? "Y反向(TMS)" : "Y正向(XYZ)",
+  rasterImageryReady.value ? "低风险区域" : "TIF影像(未就绪)",
 );
 
 const localDemBtnLabel = computed(() =>
@@ -472,6 +448,8 @@ const buildBinaryMaskTile = (
     invert = false,
     noDataValue = null,
     opacity = 255,
+    smoothEdges = true,
+    edgeAlpha = 180,
   },
 ) => {
   if (!image) return image;
@@ -503,13 +481,18 @@ const buildBinaryMaskTile = (
 
   // 关闭 alpha 预乘，确保读出原始像素值
   ctx.globalCompositeOperation = "copy";
-  // 二值掩膜避免线性插值带来的边缘抖动
-  ctx.imageSmoothingEnabled = false;
+  // 同尺寸绘制，平滑设置对原始像素值几乎无影响，但保持默认即可。
+  ctx.imageSmoothingEnabled = true;
   ctx.drawImage(image, 0, 0, width, height);
   const imageData = ctx.getImageData(0, 0, width, height);
   const data = imageData.data;
+  const foregroundMask = new Uint8Array(width * height);
 
-  for (let i = 0; i < data.length; i += 4) {
+  const safeEdgeAlpha = Number.isFinite(edgeAlpha)
+    ? Math.max(0, Math.min(255, Math.trunc(edgeAlpha)))
+    : 180;
+
+  for (let i = 0, p = 0; i < data.length; i += 4, p += 1) {
     const r = data[i];
     const g = data[i + 1];
     const b = data[i + 2];
@@ -537,15 +520,46 @@ const buildBinaryMaskTile = (
       : rgbVal > safeThreshold;
 
     if (isForeground) {
-      data[i] = color[0];
-      data[i + 1] = color[1];
-      data[i + 2] = color[2];
-      data[i + 3] = safeOpacity;
-    } else {
       data[i] = 0;
       data[i + 1] = 0;
       data[i + 2] = 0;
       data[i + 3] = 0;
+    } else {
+      data[i] = color[0];
+      data[i + 1] = color[1];
+      data[i + 2] = color[2];
+      data[i + 3] = safeOpacity;
+      foregroundMask[p] = 1;
+    }
+  }
+
+  // 对掩膜边缘做轻量抗锯齿：边缘像素降低 alpha，减弱放大时锯齿感。
+  if (smoothEdges && safeEdgeAlpha < safeOpacity) {
+    const isForegroundAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= width || y >= height) return false;
+      return foregroundMask[y * width + x] === 1;
+    };
+
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const p = y * width + x;
+        if (foregroundMask[p] !== 1) continue;
+
+        const hasBackgroundNeighbor =
+          !isForegroundAt(x - 1, y) ||
+          !isForegroundAt(x + 1, y) ||
+          !isForegroundAt(x, y - 1) ||
+          !isForegroundAt(x, y + 1) ||
+          !isForegroundAt(x - 1, y - 1) ||
+          !isForegroundAt(x + 1, y - 1) ||
+          !isForegroundAt(x - 1, y + 1) ||
+          !isForegroundAt(x + 1, y + 1);
+
+        if (!hasBackgroundNeighbor) continue;
+
+        const alphaIdx = p * 4 + 3;
+        data[alphaIdx] = Math.min(data[alphaIdx], safeEdgeAlpha);
+      }
     }
   }
 
@@ -563,6 +577,8 @@ const createBinaryMaskImageryProvider = (innerProvider, options = {}) => {
         ? options.noDataValue
         : null,
       opacity: Number.isFinite(options.opacity) ? options.opacity : 255,
+      smoothEdges: options.smoothEdges !== false,
+      edgeAlpha: Number.isFinite(options.edgeAlpha) ? options.edgeAlpha : 180,
     });
 
   return {
@@ -737,9 +753,7 @@ const createTifImageryProvider = () => {
   if (!imagery?.urlTemplate) return null;
   const versionTag = rasterConfig.value?.updatedAt || "1";
   const normalizedUrl = normalizePublicPath(imagery.urlTemplate);
-  const baseUrl = tifDebugReverseY.value
-    ? normalizedUrl.replace("{y}", "{reverseY}")
-    : normalizedUrl;
+  const baseUrl = normalizedUrl;
   const urlWithVersion = baseUrl.includes("?")
     ? `${baseUrl}&v=${encodeURIComponent(versionTag)}`
     : `${baseUrl}?v=${encodeURIComponent(versionTag)}`;
@@ -772,7 +786,7 @@ const createTifImageryProvider = () => {
   const renderMode = imagery.renderMode || "binary-mask";
   let provider = baseProvider;
 
-  if (renderMode === "binary-mask" && !tifDebugUseRawTiles.value) {
+  if (renderMode === "binary-mask") {
     provider = createBinaryMaskImageryProvider(baseProvider, {
       threshold: Number.isFinite(imagery.maskThreshold)
         ? imagery.maskThreshold
@@ -783,6 +797,10 @@ const createTifImageryProvider = () => {
         ? imagery.maskNoDataValue
         : null,
       opacity: Number.isFinite(imagery.maskOpacity) ? imagery.maskOpacity : 255,
+      smoothEdges: imagery.maskSmoothEdges !== false,
+      edgeAlpha: Number.isFinite(imagery.maskEdgeAlpha)
+        ? imagery.maskEdgeAlpha
+        : 180,
     });
   }
 
@@ -795,76 +813,6 @@ const createTifImageryProvider = () => {
   });
 
   return provider;
-};
-
-const buildTifTileUrl = ({ z, x, y, useReverseY = false } = {}) => {
-  const imagery = rasterConfig.value?.imagery;
-  if (!imagery?.urlTemplate) return "";
-
-  const versionTag = rasterConfig.value?.updatedAt || "1";
-  const normalizedUrl = normalizePublicPath(imagery.urlTemplate);
-  const yToken = useReverseY ? "{reverseY}" : "{y}";
-  const templatedUrl = normalizedUrl
-    .replace("{z}", String(z))
-    .replace("{x}", String(x))
-    .replace("{y}", yToken)
-    .replace("{reverseY}", String(y));
-
-  return templatedUrl.includes("?")
-    ? `${templatedUrl}&v=${encodeURIComponent(versionTag)}`
-    : `${templatedUrl}?v=${encodeURIComponent(versionTag)}`;
-};
-
-const probeTifTilesForYDirection = async (useReverseY) => {
-  const imagery = rasterConfig.value?.imagery;
-  if (!imagery?.urlTemplate || !Array.isArray(imagery.bounds)) return true;
-
-  const [west, south, east, north] = imagery.bounds;
-  if ([west, south, east, north].some((v) => typeof v !== "number")) {
-    return true;
-  }
-
-  const scheme =
-    imagery.tilingScheme === "geographic"
-      ? new Cesium.GeographicTilingScheme()
-      : new Cesium.WebMercatorTilingScheme();
-
-  const level = Number.isFinite(imagery.minimumLevel)
-    ? imagery.minimumLevel
-    : 0;
-  const points = [
-    Cesium.Cartographic.fromDegrees((west + east) / 2, (south + north) / 2),
-    Cesium.Cartographic.fromDegrees(west, north),
-    Cesium.Cartographic.fromDegrees(east, south),
-  ];
-
-  for (const p of points) {
-    const tileXY = scheme.positionToTileXY(p, level);
-    if (!tileXY) continue;
-
-    const y = useReverseY
-      ? scheme.getNumberOfYTilesAtLevel(level) - 1 - tileXY.y
-      : tileXY.y;
-
-    const url = buildTifTileUrl({
-      z: level,
-      x: tileXY.x,
-      y,
-      useReverseY,
-    });
-    if (!url) continue;
-
-    try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (res.ok) {
-        return true;
-      }
-    } catch (e) {
-      // Ignore transient probe failures and continue trying other points.
-    }
-  }
-
-  return false;
 };
 
 const mountTifImageryLayer = ({
@@ -881,7 +829,7 @@ const mountTifImageryLayer = ({
 
   const isBinaryMask =
     (rasterConfig.value?.imagery?.renderMode || "binary-mask") ===
-      "binary-mask" && !tifDebugUseRawTiles.value;
+    "binary-mask";
 
   tifImageryLayer.alpha = isBinaryMask
     ? 1
@@ -891,68 +839,17 @@ const mountTifImageryLayer = ({
 
   if (isBinaryMask) {
     tifImageryLayer.minificationFilter =
-      Cesium.TextureMinificationFilter.NEAREST;
+      Cesium.TextureMinificationFilter.LINEAR;
     tifImageryLayer.magnificationFilter =
-      Cesium.TextureMagnificationFilter.NEAREST;
+      Cesium.TextureMagnificationFilter.LINEAR;
   }
 
   if (flyToBounds && rasterConfig.value?.imagery?.bounds) {
     flyToRasterBounds(rasterConfig.value.imagery.bounds);
   }
 
-  addLog(
-    `TIF 影像已${reason} (${tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染"} / ${tifDebugReverseY.value ? "Y反向" : "Y正向"})`,
-    "success",
-  );
+  addLog(`TIF 影像已${reason}`, "success");
   return true;
-};
-
-const refreshTifImageryLayer = () => {
-  if (!viewer || !rasterImageryReady.value || !tifImageryEnabled.value) return;
-  try {
-    if (tifImageryLayer) {
-      viewer.imageryLayers.remove(tifImageryLayer, true);
-      tifImageryLayer = null;
-    }
-    mountTifImageryLayer({ reason: "重载" });
-  } catch (e) {
-    addLog(`TIF 影像重载失败: ${e.message}`, "warning");
-  }
-};
-
-const toggleTifRenderAB = () => {
-  if (!rasterImageryReady.value) return;
-  tifDebugUseRawTiles.value = !tifDebugUseRawTiles.value;
-  addLog(
-    `TIF渲染模式切换为: ${tifDebugUseRawTiles.value ? "原始瓦片" : "掩膜渲染"}`,
-    "info",
-  );
-  refreshTifImageryLayer();
-};
-
-const toggleTifYDirectionAB = async () => {
-  if (!rasterImageryReady.value) return;
-
-  const nextUseReverseY = !tifDebugReverseY.value;
-  if (nextUseReverseY) {
-    const hasReverseYTiles = await probeTifTilesForYDirection(true);
-    if (!hasReverseYTiles) {
-      addLog(
-        "Y反向(TMS)未命中可用瓦片，当前目录很可能是XYZ编号；已保持Y正向(XYZ)",
-        "warning",
-      );
-      tifDebugReverseY.value = false;
-      refreshTifImageryLayer();
-      return;
-    }
-  }
-
-  tifDebugReverseY.value = nextUseReverseY;
-  addLog(
-    `TIF Y方向切换为: ${tifDebugReverseY.value ? "反向(TMS)" : "正向(XYZ)"}`,
-    "info",
-  );
-  refreshTifImageryLayer();
 };
 
 const toggleTifImagery = () => {
@@ -1064,6 +961,17 @@ const clearBuildingTileset = () => {
 
 const applyBuildingSourceVisual = (source) => {
   if (!viewer) return;
+
+  if (!showBasemap.value) {
+    viewer.scene.skyAtmosphere.show = false;
+    viewer.scene.skyBox.show = false;
+    viewer.scene.sun.show = false;
+    viewer.scene.moon.show = false;
+    viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#000000");
+    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString("#000000");
+    return;
+  }
+
   if (source === "local") {
     viewer.scene.skyAtmosphere.show = false;
     viewer.scene.skyBox.show = false;
@@ -1592,10 +1500,11 @@ const toggleBasemap = () => {
   if (basemapLabelLayer) {
     basemapLabelLayer.show = showBasemap.value;
   }
-  // 同步控制 globe 可见性
+  // 保持 globe 可见，避免关闭底图时把 TIF 影像一起隐藏。
   if (viewer) {
-    viewer.scene.globe.show = showBasemap.value;
+    viewer.scene.globe.show = true;
   }
+  applyBuildingSourceVisual(selectedBuildingSource.value);
 };
 
 // 切换所有航路图层
