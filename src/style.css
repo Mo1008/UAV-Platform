@@ -1,79 +1,23 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif;
+  color: #1d2b3f;
+  background: #f2f5f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
 }
-
-body {
-  font-family: 'Microsoft YaHei', 'Arial', sans-serif;
-  background: #0a0e27;
-  color: #ffffff;
-  overflow: hidden;
-}
-
-#app {
-  width: 100vw;
-  height: 100vh;
-}
-
-/* 科技感滚动条 */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(0, 198, 255, 0.5);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 198, 255, 0.8);
-}
-
-/* 通用按钮样式 */
-.btn {
-  padding: 8px 16px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: white;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s;
-  font-size: 14px;
-}
-
-.btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
-}
-
-.btn-danger {
-  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-}
-
-/* 科技感边框 */
-.tech-border {
-  border: 1px solid rgba(0, 198, 255, 0.3);
-  box-shadow: 0 0 10px rgba(0, 198, 255, 0.2);
-}
-
-/* 动画效果 */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.fade-in {
-  animation: fadeIn 0.5s ease-out;
-}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body, #app { width: 100%; min-width: 320px; min-height: 100%; }
+body { min-height: 100vh; background: #f2f5f8; color: #1d2b3f; }
+button, input, select, textarea { font: inherit; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid #2c78c4; outline-offset: 2px; }
+::selection { background: #cfe2f7; color: #123f73; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: #edf1f5; }
+::-webkit-scrollbar-thumb { background: #aab6c3; border-radius: 5px; }
+::-webkit-scrollbar-thumb:hover { background: #8796a6; }
+.btn { min-height: 34px; padding: 7px 15px; border: 1px solid #3977b7; border-radius: 3px; background: #1559a6; color: #fff; cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease; font-size: 13px; }
+.btn:hover { background: #0e4a8d; border-color: #0e4a8d; box-shadow: 0 3px 8px rgba(10,57,108,.2); }
+.btn:disabled { cursor: not-allowed; opacity: .5; }.btn-danger { background: #b64040; border-color: #b64040; }
+.tech-border { border: 1px solid rgba(96,164,220,.38); box-shadow: 0 4px 16px rgba(0,26,61,.15); }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }.fade-in { animation: fadeIn .3s ease-out; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

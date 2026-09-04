@@ -4,7 +4,17 @@
     <div class="hud-background-grid"></div>
 
     <header class="hud-top">
-      <div class="hud-time tech-border">{{ dashboardTime }}</div>
+      <div
+        class="hud-time tech-border"
+        role="button"
+        tabindex="0"
+        title="播放三段式演示动画"
+        @click="playCinematicDemo"
+        @keydown.enter="playCinematicDemo"
+        @keydown.space.prevent="playCinematicDemo"
+      >
+        {{ dashboardTime }}
+      </div>
       <div class="hud-title-shell tech-border">
         <h1>疆理无人机空域管理</h1>
         <p>WUHAN LOW ALTITUDE COMMAND CENTER</p>
@@ -231,6 +241,15 @@
         <button class="btn hud-btn" @click="initCesium">重试</button>
       </div>
     </div>
+
+    <div v-if="mode === 'demo' && demoStage" class="demo-stage-indicator">
+      <span class="demo-stage-index">{{ demoStage.index }}</span>
+      <div>
+        <strong>{{ demoStage.title }}</strong>
+        <small>{{ demoStage.subtitle }}</small>
+      </div>
+      <span class="demo-stage-scan"></span>
+    </div>
   </div>
 </template>
 
@@ -286,9 +305,32 @@ const showRouteLayers = ref(true); // 总开关
 const demoRoutePositions = {}; // layerName -> [[Cartesian3, ...], ...]
 let demoDrones = []; // 演示模式下的无人机实体
 let demoInterval = null; // 演示模式刷新定时器
+let demoSequenceId = 0; // 用于取消尚未完成的镜头序列
+let demoCameraAnimationCancel = null;
+let demoFirstPersonTickRemove = null;
+let demoOwnsTifImagery = false;
 const demoRouteCount = ref(0);
 const demoRouteDistanceKm = ref(0);
 const DEMO_MAIN_ROUTE_SEGMENTS = 118;
+const demoStage = ref(null);
+
+const DEMO_STAGES = {
+  risk: {
+    index: "01",
+    title: "低风险空域扫描",
+    subtitle: "LOW-RISK AIRSPACE SCAN",
+  },
+  routes: {
+    index: "02",
+    title: "航路网络展开",
+    subtitle: "ROUTE NETWORK OVERVIEW",
+  },
+  cockpit: {
+    index: "03",
+    title: "无人机第一视角",
+    subtitle: "UAV FIRST-PERSON VIEW",
+  },
+};
 
 const modeGuide = computed(() =>
   mode.value === "planning"
@@ -1402,7 +1444,7 @@ const addCityGroundEffect = () => {
 };
 
 // 加载预设航路图层（hanyang2 数据）
-const loadRouteLayers = async () => {
+const loadRouteLayers = async ({ visible = true, sequenceId = null } = {}) => {
   try {
     addLog("加载预设航路图层...");
     demoRouteCount.value = 0;
@@ -1410,18 +1452,22 @@ const loadRouteLayers = async () => {
     const res = await fetch("/geo/routes/index.json");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const index = await res.json();
+    if (sequenceId !== null && sequenceId !== demoSequenceId) return;
     routeLayersIndex.value = index.layers || [];
+    showRouteLayers.value = visible;
 
     let totalFeatures = 0;
 
     for (const layer of routeLayersIndex.value) {
-      routeLayersVisible.value[layer.name] = true;
+      if (sequenceId !== null && sequenceId !== demoSequenceId) return;
+      routeLayersVisible.value[layer.name] = visible;
       routeLayerEntities[layer.name] = [];
       demoRoutePositions[layer.name] = [];
 
       try {
         const dataRes = await fetch(`/geo/routes/${layer.file}`);
         const geojson = await dataRes.json();
+        if (sequenceId !== null && sequenceId !== demoSequenceId) return;
 
         const color = Cesium.Color.fromCssColorString(layer.color);
         const height = layer.height || 100;
@@ -1435,6 +1481,7 @@ const loadRouteLayers = async () => {
           }
 
           const entity = viewer.entities.add({
+            show: visible,
             polyline: {
               positions:
                 Cesium.Cartesian3.fromDegreesArrayHeights(degreesArray),
@@ -1985,6 +2032,193 @@ const flyToRaceArea = () => {
   });
 };
 
+const waitForDemo = (milliseconds, sequenceId) =>
+  new Promise((resolve) => {
+    setTimeout(
+      () => resolve(mode.value === "demo" && sequenceId === demoSequenceId),
+      milliseconds,
+    );
+  });
+
+const flyCamera = (options, sequenceId) =>
+  new Promise((resolve) => {
+    if (!viewer || sequenceId !== demoSequenceId) {
+      resolve(false);
+      return;
+    }
+
+    viewer.camera.flyTo({
+      ...options,
+      complete: () => resolve(sequenceId === demoSequenceId),
+      cancel: () => resolve(false),
+    });
+  });
+
+const ensureDemoRiskLayer = () => {
+  if (!viewer || !rasterImageryReady.value || tifImageryEnabled.value) return;
+
+  try {
+    if (mountTifImageryLayer({ reason: "为演示自动开启" })) {
+      tifImageryEnabled.value = true;
+      demoOwnsTifImagery = true;
+    }
+  } catch (e) {
+    addLog(`演示低风险区域加载失败: ${e.message}`, "warning");
+  }
+};
+
+const focusOnLowRiskArea = async (sequenceId) => {
+  const bounds = rasterConfig.value?.imagery?.bounds;
+  const rectangle = getRasterRectangle(bounds);
+
+  if (!rectangle) {
+    flyToRaceArea();
+    return waitForDemo(2100, sequenceId);
+  }
+
+  return flyCamera(
+    {
+      destination: rectangle,
+      orientation: {
+        heading: Cesium.Math.toRadians(-8),
+        pitch: Cesium.Math.toRadians(-78),
+        roll: 0,
+      },
+      duration: 2.8,
+    },
+    sequenceId,
+  );
+};
+
+const getDemoRouteBoundingSphere = () => {
+  const samplePositions = [];
+  for (const routes of Object.values(demoRoutePositions)) {
+    for (const route of routes || []) {
+      if (!route?.length) continue;
+      samplePositions.push(route[0]);
+      if (route.length > 2) {
+        samplePositions.push(route[Math.floor(route.length / 2)]);
+      }
+      samplePositions.push(route[route.length - 1]);
+    }
+  }
+
+  return samplePositions.length
+    ? Cesium.BoundingSphere.fromPoints(samplePositions)
+    : null;
+};
+
+const revealDemoRouteLayers = async (sequenceId) => {
+  showRouteLayers.value = true;
+  const layerDelay = Math.max(
+    80,
+    Math.floor(1500 / Math.max(routeLayersIndex.value.length, 1)),
+  );
+
+  for (const layer of routeLayersIndex.value) {
+    if (sequenceId !== demoSequenceId || mode.value !== "demo") return false;
+    routeLayersVisible.value[layer.name] = true;
+    (routeLayerEntities[layer.name] || []).forEach((entity) => {
+      entity.show = true;
+    });
+    await waitForDemo(layerDelay, sequenceId);
+  }
+
+  return sequenceId === demoSequenceId;
+};
+
+const orbitDemoRoutes = (sequenceId, sphere) =>
+  new Promise((resolve) => {
+    if (!viewer || !sphere || sequenceId !== demoSequenceId) {
+      resolve(false);
+      return;
+    }
+
+    const duration = 6500;
+    const startHeading = Cesium.Math.toRadians(-35);
+    const headingSweep = Cesium.Math.toRadians(125);
+    const pitch = Cesium.Math.toRadians(-38);
+    const range = Cesium.Math.clamp(sphere.radius * 2.25, 6500, 24000);
+    const startedAt = performance.now();
+    let frameId = null;
+    let settled = false;
+
+    const finish = (completed) => {
+      if (settled) return;
+      settled = true;
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      if (viewer && !viewer.isDestroyed()) {
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+      }
+      demoCameraAnimationCancel = null;
+      resolve(completed);
+    };
+
+    demoCameraAnimationCancel = () => finish(false);
+
+    const animate = (now) => {
+      if (
+        sequenceId !== demoSequenceId ||
+        mode.value !== "demo" ||
+        !viewer ||
+        viewer.isDestroyed()
+      ) {
+        finish(false);
+        return;
+      }
+
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const eased = 0.5 - Math.cos(progress * Math.PI) / 2;
+      viewer.camera.lookAt(
+        sphere.center,
+        new Cesium.HeadingPitchRange(
+          startHeading + headingSweep * eased,
+          pitch,
+          range,
+        ),
+      );
+
+      if (progress >= 1) {
+        finish(true);
+        return;
+      }
+      frameId = requestAnimationFrame(animate);
+    };
+
+    frameId = requestAnimationFrame(animate);
+  });
+
+const showDemoRoutesWithOrbit = async (sequenceId) => {
+  const sphere = getDemoRouteBoundingSphere();
+  if (!sphere) {
+    await focusOnDemoArea();
+    return sequenceId === demoSequenceId;
+  }
+
+  const center = Cesium.Cartographic.fromCartesian(sphere.center);
+  const overviewReady = await flyCamera(
+    {
+      destination: Cesium.Cartesian3.fromRadians(
+        center.longitude,
+        center.latitude,
+        Math.max(8500, sphere.radius * 2.2),
+      ),
+      orientation: {
+        heading: Cesium.Math.toRadians(-35),
+        pitch: Cesium.Math.toRadians(-42),
+        roll: 0,
+      },
+      duration: 1.8,
+    },
+    sequenceId,
+  );
+  if (!overviewReady) return false;
+
+  const orbitPromise = orbitDemoRoutes(sequenceId, sphere);
+  await revealDemoRouteLayers(sequenceId);
+  return orbitPromise;
+};
+
 const focusOnDemoArea = async () => {
   if (!viewer) return;
 
@@ -2016,25 +2250,29 @@ const focusOnDemoArea = async () => {
 
 // 切换模式
 const switchMode = (newMode) => {
-  mode.value = newMode;
-
   if (newMode === "demo") {
+    if (mode.value === "demo") {
+      stopDemo({ restoreRiskLayer: true, writeLog: false });
+    }
+    mode.value = newMode;
     clearRoute();
-    startDemo();
+    startDemo({ cinematic: false });
   } else {
+    mode.value = newMode;
     stopDemo();
   }
 };
 
-// 演示模式：加载航路图层并创建无人机飞行动画
-const startDemo = async () => {
-  addLog("进入演示模式，加载航路数据...");
+const playCinematicDemo = () => {
+  if (mode.value === "demo") {
+    stopDemo({ restoreRiskLayer: true, writeLog: false });
+  }
+  mode.value = "demo";
+  clearRoute();
+  startDemo({ cinematic: true });
+};
 
-  await loadRouteLayers();
-  await focusOnDemoArea();
-  createDemoFlights();
-
-  // 定时更新无人机面板信息（模拟速度/电量波动）
+const startDemoPanelUpdates = () => {
   demoInterval = setInterval(() => {
     activeDrones.value.forEach((d) => {
       d.speed = (12 + Math.random() * 8).toFixed(1);
@@ -2045,6 +2283,51 @@ const startDemo = async () => {
       );
     });
   }, 3000);
+};
+
+const startDemo = async ({ cinematic = false } = {}) => {
+  const sequenceId = ++demoSequenceId;
+
+  if (!cinematic) {
+    demoStage.value = null;
+    addLog("进入演示模式，加载航路数据...");
+    await loadRouteLayers({ visible: true, sequenceId });
+    if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+    await focusOnDemoArea();
+    if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+    createDemoFlights();
+    startDemoPanelUpdates();
+    return;
+  }
+
+  // 三段式演示：低风险区域俯瞰 → 航路环绕展示 → 无人机第一视角
+  addLog("进入演示模式，开始自动镜头编排...");
+
+  demoStage.value = DEMO_STAGES.risk;
+  ensureDemoRiskLayer();
+  const routeLoadPromise = loadRouteLayers({ visible: false, sequenceId });
+  const riskFocusReady = await focusOnLowRiskArea(sequenceId);
+  if (!riskFocusReady) return;
+  await waitForDemo(1300, sequenceId);
+  await routeLoadPromise;
+  if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+
+  demoStage.value = DEMO_STAGES.routes;
+  const routeOverviewReady = await showDemoRoutesWithOrbit(sequenceId);
+  if (!routeOverviewReady) return;
+
+  createDemoFlights();
+  await waitForDemo(650, sequenceId);
+  if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+
+  demoStage.value = DEMO_STAGES.cockpit;
+  const cockpitReady = await transitionToDemoFirstPerson(
+    demoDrones[0],
+    sequenceId,
+  );
+  if (!cockpitReady) return;
+  startDemoFirstPerson(demoDrones[0], sequenceId);
+  startDemoPanelUpdates();
 };
 
 // 创建演示飞行动画：每个图层随机 2~5 架无人机，均匀分布在该层所有航路上
@@ -2076,7 +2359,7 @@ const createDemoFlights = () => {
       const clockDuration = 400; // 与时钟 stopTime 保持一致
 
       // 随机错开相位，让各无人机不同步出发
-      const stagger = Math.random() * cycleTime;
+      const stagger = droneId === 1 ? 0 : Math.random() * cycleTime;
 
       const posProp = new Cesium.SampledPositionProperty();
       // 仅采样正向飞行，重置阶段通过隐藏无人机避免出现返程动画
@@ -2137,6 +2420,7 @@ const createDemoFlights = () => {
           trailTime: 12,
         },
       });
+      drone._demoPositionProperty = posProp;
       demoDrones.push(drone);
       routeLayerEntities[layer.name].push(drone); // 纳入图层管理，关闭图层时一并隐藏
 
@@ -2169,8 +2453,132 @@ const createDemoFlights = () => {
   addLog(`演示模式: ${demoDrones.length} 架无人机开始飞行`, "success");
 };
 
+const transitionToDemoFirstPerson = async (drone, sequenceId) => {
+  const positionProperty = drone?._demoPositionProperty;
+  if (!viewer || !positionProperty) return false;
+
+  const arrivalTime = Cesium.JulianDate.addSeconds(
+    viewer.clock.currentTime,
+    1.4,
+    new Cesium.JulianDate(),
+  );
+  const lookAheadTime = Cesium.JulianDate.addSeconds(
+    arrivalTime,
+    0.8,
+    new Cesium.JulianDate(),
+  );
+  const arrivalPosition = positionProperty.getValue(arrivalTime);
+  const lookAheadPosition = positionProperty.getValue(lookAheadTime);
+  if (!arrivalPosition || !lookAheadPosition) return false;
+
+  const direction = Cesium.Cartesian3.normalize(
+    Cesium.Cartesian3.subtract(
+      lookAheadPosition,
+      arrivalPosition,
+      new Cesium.Cartesian3(),
+    ),
+    new Cesium.Cartesian3(),
+  );
+  const surfaceUp = Cesium.Cartesian3.normalize(
+    arrivalPosition,
+    new Cesium.Cartesian3(),
+  );
+  const destination = Cesium.Cartesian3.add(
+    arrivalPosition,
+    Cesium.Cartesian3.multiplyByScalar(
+      surfaceUp,
+      3.5,
+      new Cesium.Cartesian3(),
+    ),
+    new Cesium.Cartesian3(),
+  );
+
+  return flyCamera(
+    {
+      destination,
+      orientation: { direction, up: surfaceUp },
+      duration: 1.4,
+    },
+    sequenceId,
+  );
+};
+
+const startDemoFirstPerson = (drone, sequenceId) => {
+  if (!viewer || !drone?._demoPositionProperty) return;
+
+  if (demoFirstPersonTickRemove) {
+    demoFirstPersonTickRemove();
+    demoFirstPersonTickRemove = null;
+  }
+
+  viewer.scene.screenSpaceCameraController.enableInputs = false;
+  const positionProperty = drone._demoPositionProperty;
+  const scratchNextTime = new Cesium.JulianDate();
+  const scratchDirection = new Cesium.Cartesian3();
+  const scratchSurfaceUp = new Cesium.Cartesian3();
+  const scratchCameraPosition = new Cesium.Cartesian3();
+
+  const updateFirstPersonCamera = (clock) => {
+    if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+
+    const position = positionProperty.getValue(clock.currentTime);
+    const nextTime = Cesium.JulianDate.addSeconds(
+      clock.currentTime,
+      0.8,
+      scratchNextTime,
+    );
+    const nextPosition = positionProperty.getValue(nextTime);
+    if (!position || !nextPosition) return;
+
+    Cesium.Cartesian3.subtract(nextPosition, position, scratchDirection);
+    if (Cesium.Cartesian3.magnitudeSquared(scratchDirection) < 0.01) return;
+    Cesium.Cartesian3.normalize(scratchDirection, scratchDirection);
+    Cesium.Cartesian3.normalize(position, scratchSurfaceUp);
+    Cesium.Cartesian3.multiplyByScalar(
+      scratchSurfaceUp,
+      3.5,
+      scratchCameraPosition,
+    );
+    Cesium.Cartesian3.add(
+      position,
+      scratchCameraPosition,
+      scratchCameraPosition,
+    );
+
+    viewer.camera.setView({
+      destination: scratchCameraPosition,
+      orientation: {
+        direction: scratchDirection,
+        up: scratchSurfaceUp,
+      },
+    });
+  };
+
+  demoFirstPersonTickRemove = viewer.clock.onTick.addEventListener(
+    updateFirstPersonCamera,
+  );
+  updateFirstPersonCamera(viewer.clock);
+  addLog("已切换至演示无人机第一视角", "success");
+};
+
 // 停止演示模式
-const stopDemo = () => {
+const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
+  demoSequenceId++;
+  demoStage.value = null;
+  if (viewer && !viewer.isDestroyed()) {
+    viewer.camera.cancelFlight();
+    viewer.scene.screenSpaceCameraController.enableInputs = true;
+    viewer.trackedEntity = undefined;
+  }
+  if (demoCameraAnimationCancel) {
+    demoCameraAnimationCancel();
+    demoCameraAnimationCancel = null;
+  }
+  if (demoFirstPersonTickRemove) {
+    demoFirstPersonTickRemove();
+    demoFirstPersonTickRemove = null;
+  }
+
   // 清除定时器
   if (demoInterval) {
     clearInterval(demoInterval);
@@ -2202,7 +2610,16 @@ const stopDemo = () => {
   demoRouteDistanceKm.value = 0;
   viewer.clock.shouldAnimate = false;
 
-  addLog("已退出演示模式");
+  if (restoreRiskLayer && demoOwnsTifImagery) {
+    if (tifImageryLayer) {
+      viewer.imageryLayers.remove(tifImageryLayer, true);
+      tifImageryLayer = null;
+    }
+    tifImageryEnabled.value = false;
+    demoOwnsTifImagery = false;
+  }
+
+  if (writeLog) addLog("已退出演示模式");
 };
 
 // 格式化坐标
@@ -2309,6 +2726,20 @@ onUnmounted(() => {
   );
   border-radius: 10px;
   text-shadow: 0 0 8px rgba(77, 184, 255, 0.5);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+.hud-time:hover,
+.hud-time:focus-visible {
+  border-color: rgba(103, 232, 255, 0.9);
+  box-shadow: 0 0 18px rgba(0, 198, 255, 0.35);
+  transform: translateY(-1px);
+  outline: none;
 }
 
 .hud-title-shell {
@@ -2830,6 +3261,87 @@ onUnmounted(() => {
 .layer-item.disabled .layer-toggle {
   background: rgba(255, 80, 80, 0.15);
   color: #ff9191;
+}
+
+.demo-stage-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  min-width: 310px;
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 11px 12px;
+  overflow: hidden;
+  color: #eaf8ff;
+  border: 1px solid rgba(82, 210, 255, 0.65);
+  border-radius: 7px;
+  background: linear-gradient(
+    100deg,
+    rgba(2, 22, 58, 0.94),
+    rgba(6, 57, 104, 0.78)
+  );
+  box-shadow:
+    0 0 24px rgba(0, 190, 255, 0.25),
+    inset 0 0 18px rgba(30, 169, 255, 0.08);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  z-index: 24;
+}
+
+.demo-stage-index {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 34px;
+  color: #071b2b;
+  background: #67e8ff;
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.demo-stage-indicator strong,
+.demo-stage-indicator small {
+  display: block;
+}
+
+.demo-stage-indicator strong {
+  font-size: 14px;
+  letter-spacing: 2px;
+}
+
+.demo-stage-indicator small {
+  margin-top: 3px;
+  color: rgba(153, 225, 255, 0.75);
+  font-size: 9px;
+  letter-spacing: 1.8px;
+}
+
+.demo-stage-scan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 70px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(105, 232, 255, 0.18),
+    transparent
+  );
+  animation: demo-stage-scan 2.2s ease-in-out infinite;
+}
+
+@keyframes demo-stage-scan {
+  from {
+    left: -80px;
+  }
+  to {
+    left: calc(100% + 20px);
+  }
 }
 
 .loading-overlay,
