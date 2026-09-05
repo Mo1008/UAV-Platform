@@ -4,30 +4,57 @@
     <div class="hud-background-grid"></div>
 
     <header class="hud-top">
-      <div
-        class="hud-time tech-border"
-        role="button"
-        tabindex="0"
-        title="播放三段式演示动画"
-        @click="playCinematicDemo"
-        @keydown.enter="playCinematicDemo"
-        @keydown.space.prevent="playCinematicDemo"
-      >
-        {{ dashboardTime }}
+      <div class="map-brand">
+        <span class="map-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48">
+            <path
+              d="M24 5 39 13v11c0 9.6-6.2 16-15 19-8.8-3-15-9.4-15-19V13L24 5Z"
+            />
+            <path d="M14 24h20M18 18l6 6 6-6M24 14v18" />
+          </svg>
+        </span>
+        <span class="map-brand-copy">
+          <strong>疆理低空数字平台</strong>
+          <small>LOW-ALTITUDE DIGITAL SUPERVISION</small>
+        </span>
       </div>
-      <div class="hud-title-shell tech-border">
-        <h1>疆理无人机空域管理</h1>
-        <p>WUHAN LOW ALTITUDE COMMAND CENTER</p>
+      <nav class="map-nav" aria-label="地图业务导航">
+        <button
+          :class="{ active: mode === 'planning' }"
+          @click="switchMode('planning')"
+        >
+          航路规划
+        </button>
+        <button
+          :class="{ active: mode === 'demo' }"
+          @click="switchMode('demo')"
+        >
+          运行监测
+        </button>
+      </nav>
+      <div class="hud-system-meta">
+        <div
+          class="hud-time"
+          role="button"
+          tabindex="0"
+          title="播放三段式演示动画"
+          @click="playCinematicDemo"
+          @keydown.enter="playCinematicDemo"
+          @keydown.space.prevent="playCinematicDemo"
+        >
+          {{ dashboardTime }}
+        </div>
+        <span class="operator"><i></i> 管理员</span>
+        <button class="power-btn" @click="$router.push('/')">返回首页</button>
       </div>
-      <button class="power-btn" @click="$router.push('/')">返回看板</button>
     </header>
 
-    <section class="hud-metric-strip tech-border">
+    <section class="hud-metric-strip">
       <div class="metric-group">
         <div class="metric-pill">
           <span class="metric-label">运行模式</span>
           <span class="metric-value">{{
-            mode === "planning" ? "规划模式" : "演示模式"
+            mode === "planning" ? "规划模式" : "监测模式"
           }}</span>
         </div>
         <div class="metric-pill">
@@ -44,18 +71,6 @@
         </div>
       </div>
       <div class="metric-actions">
-        <button
-          :class="['btn', 'hud-btn', { active: mode === 'planning' }]"
-          @click="switchMode('planning')"
-        >
-          规划模式
-        </button>
-        <button
-          :class="['btn', 'hud-btn', { active: mode === 'demo' }]"
-          @click="switchMode('demo')"
-        >
-          演示模式
-        </button>
         <button
           :class="['btn', 'hud-btn', { active: showBasemap }]"
           @click="toggleBasemap"
@@ -109,9 +124,15 @@
       ]"
     >
       <div class="card-title-row">
-        <h3>{{ mode === "planning" ? "任务面板" : "飞行面板" }}</h3>
-        <span class="mode-tip">{{ modeGuide }}</span>
+        <div>
+          <span class="panel-eyebrow">OPERATION PANEL</span>
+          <h3>{{ mode === "planning" ? "航路任务面板" : "飞行监测面板" }}</h3>
+        </div>
+        <span class="mode-badge">{{
+          mode === "planning" ? "规划" : "监测"
+        }}</span>
       </div>
+      <p class="mode-tip">{{ modeGuide }}</p>
 
       <div v-if="mode === 'planning'" class="route-info">
         <div v-if="currentRoutePoints.length > 0" class="current-route">
@@ -190,7 +211,10 @@
       class="route-layer-panel tech-border"
     >
       <div class="layer-panel-header">
-        <h4>航路图层</h4>
+        <div>
+          <span>MAP LAYERS</span>
+          <h4>航路图层</h4>
+        </div>
         <div class="layer-header-actions">
           <button class="btn-small" @click="toggleAllRouteLayers">
             {{ showRouteLayers ? "全部隐藏" : "全部显示" }}
@@ -250,6 +274,17 @@
       </div>
       <span class="demo-stage-scan"></span>
     </div>
+
+    <footer class="map-status-bar">
+      <span><i></i> 数据服务正常</span>
+      <span>坐标系 WGS 84</span>
+      <span class="status-hint">{{
+        mode === "planning"
+          ? "左键设置点位 · 右键取消或删除"
+          : "实时运行态势监测中"
+      }}</span>
+      <span>武汉市低空运行管理中心</span>
+    </footer>
   </div>
 </template>
 
@@ -303,8 +338,8 @@ const routeLayerEntities = {}; // layerName -> [Cesium.Entity]
 const routeLayersVisible = ref({}); // layerName -> boolean
 const showRouteLayers = ref(true); // 总开关
 const demoRoutePositions = {}; // layerName -> [[Cartesian3, ...], ...]
-let demoDrones = []; // 演示模式下的无人机实体
-let demoInterval = null; // 演示模式刷新定时器
+let demoDrones = []; // 监测模式下的无人机实体
+let demoInterval = null; // 监测模式刷新定时器
 let demoSequenceId = 0; // 用于取消尚未完成的镜头序列
 let demoCameraAnimationCancel = null;
 let demoFirstPersonTickRemove = null;
@@ -2290,7 +2325,7 @@ const startDemo = async ({ cinematic = false } = {}) => {
 
   if (!cinematic) {
     demoStage.value = null;
-    addLog("进入演示模式，加载航路数据...");
+    addLog("进入监测模式，加载航路数据...");
     await loadRouteLayers({ visible: true, sequenceId });
     if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
     await focusOnDemoArea();
@@ -2301,7 +2336,7 @@ const startDemo = async ({ cinematic = false } = {}) => {
   }
 
   // 三段式演示：低风险区域俯瞰 → 航路环绕展示 → 无人机第一视角
-  addLog("进入演示模式，开始自动镜头编排...");
+  addLog("进入监测模式，开始自动镜头编排...");
 
   demoStage.value = DEMO_STAGES.risk;
   ensureDemoRiskLayer();
@@ -2450,7 +2485,7 @@ const createDemoFlights = () => {
   viewer.clock.multiplier = 1;
   viewer.clock.shouldAnimate = true;
 
-  addLog(`演示模式: ${demoDrones.length} 架无人机开始飞行`, "success");
+  addLog(`监测模式: ${demoDrones.length} 架无人机开始飞行`, "success");
 };
 
 const transitionToDemoFirstPerson = async (drone, sequenceId) => {
@@ -2485,11 +2520,7 @@ const transitionToDemoFirstPerson = async (drone, sequenceId) => {
   );
   const destination = Cesium.Cartesian3.add(
     arrivalPosition,
-    Cesium.Cartesian3.multiplyByScalar(
-      surfaceUp,
-      3.5,
-      new Cesium.Cartesian3(),
-    ),
+    Cesium.Cartesian3.multiplyByScalar(surfaceUp, 3.5, new Cesium.Cartesian3()),
     new Cesium.Cartesian3(),
   );
 
@@ -2561,7 +2592,7 @@ const startDemoFirstPerson = (drone, sequenceId) => {
   addLog("已切换至演示无人机第一视角", "success");
 };
 
-// 停止演示模式
+// 停止监测模式
 const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
   demoSequenceId++;
   demoStage.value = null;
@@ -2619,7 +2650,7 @@ const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
     demoOwnsTifImagery = false;
   }
 
-  if (writeLog) addLog("已退出演示模式");
+  if (writeLog) addLog("已退出监测模式");
 };
 
 // 格式化坐标
@@ -3477,6 +3508,737 @@ onUnmounted(() => {
   .route-layer-panel {
     left: 10px;
     width: calc(50vw - 16px);
+  }
+}
+
+/* 地图指挥舱主题：参考成熟 GIS 平台的贴边式控制布局 */
+.map-container {
+  --hud-bg: rgba(4, 22, 48, 0.92);
+  --hud-bg-soft: rgba(5, 29, 60, 0.82);
+  --hud-line: rgba(58, 157, 226, 0.52);
+  --hud-line-soft: rgba(80, 167, 226, 0.24);
+  --hud-text: #e7f4ff;
+  --hud-muted: #8fb2cf;
+  --hud-accent: #1ba9ed;
+  --hud-active: #1178bd;
+  font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+
+.map-container::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 16, 37, 0.22),
+    transparent 16%,
+    transparent 82%,
+    rgba(0, 13, 31, 0.2)
+  );
+}
+
+.hud-background-grid {
+  opacity: 0.24;
+  background-size: 64px 64px;
+}
+
+.hud-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 62px;
+  display: grid;
+  grid-template-columns: minmax(340px, 1fr) auto minmax(390px, 1fr);
+  gap: 18px;
+  padding: 0 22px;
+  border: 0;
+  border-bottom: 1px solid var(--hud-line);
+  background: linear-gradient(
+    180deg,
+    rgba(4, 27, 59, 0.98),
+    rgba(3, 21, 47, 0.92)
+  );
+  box-shadow:
+    0 5px 18px rgba(0, 10, 27, 0.38),
+    inset 0 -2px rgba(16, 128, 197, 0.16);
+  backdrop-filter: blur(12px);
+}
+
+.hud-top::before,
+.hud-top::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  width: 150px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #d99748, transparent);
+  opacity: 0.8;
+}
+
+.hud-top::before {
+  left: 19%;
+}
+.hud-top::after {
+  right: 19%;
+}
+
+.map-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.map-brand-mark {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid rgba(80, 191, 247, 0.7);
+  border-radius: 3px;
+  background: linear-gradient(145deg, #1595da, #07518c);
+  box-shadow: inset 0 0 10px rgba(88, 212, 255, 0.3);
+  transform: rotate(45deg);
+}
+
+.map-brand-mark svg {
+  width: 32px;
+  fill: none;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(-45deg);
+}
+
+.map-brand-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.map-brand-copy strong {
+  overflow: hidden;
+  color: #f0f8ff;
+  font-size: clamp(16px, 1.05vw, 20px);
+  letter-spacing: 0.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-brand-copy small {
+  margin-top: 3px;
+  color: #6f9abb;
+  font-size: 9px;
+  letter-spacing: 0.9px;
+}
+
+.map-nav {
+  align-self: stretch;
+  display: flex;
+  align-items: stretch;
+}
+
+.map-nav button {
+  position: relative;
+  min-width: 116px;
+  padding: 0 24px;
+  border: 0;
+  border-left: 1px solid rgba(65, 133, 184, 0.14);
+  background: transparent;
+  color: #a7c2d9;
+  cursor: pointer;
+  font-size: 14px;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease;
+}
+
+.map-nav button:last-child {
+  border-right: 1px solid rgba(65, 133, 184, 0.14);
+}
+.map-nav button:hover {
+  color: white;
+  background: rgba(24, 126, 190, 0.18);
+}
+.map-nav button.active {
+  color: white;
+  background: linear-gradient(
+    180deg,
+    rgba(23, 147, 215, 0.75),
+    rgba(9, 82, 137, 0.74)
+  );
+}
+.map-nav button.active::after {
+  content: "";
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 0;
+  height: 2px;
+  background: #59d0ff;
+  box-shadow: 0 0 8px #31b7ef;
+}
+
+.hud-system-meta {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #b9d0e2;
+  font-size: 13px;
+}
+
+.hud-time {
+  padding: 7px 10px;
+  border: 1px solid rgba(82, 166, 218, 0.3);
+  border-radius: 2px;
+  background: rgba(7, 55, 94, 0.38);
+  color: #d7e8f4;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-shadow: none;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+.hud-time::before {
+  content: "演示";
+  margin-right: 8px;
+  padding-right: 8px;
+  border-right: 1px solid rgba(90, 174, 225, 0.35);
+  color: #48c5f4;
+  font-size: 11px;
+}
+
+.hud-time:hover,
+.hud-time:focus-visible {
+  color: white;
+  border-color: #42b9f0;
+  background: rgba(14, 91, 142, 0.58);
+  box-shadow: inset 0 -2px rgba(65, 194, 241, 0.45);
+  transform: none;
+}
+
+.operator {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.operator i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #38d597;
+  box-shadow: 0 0 6px rgba(56, 213, 151, 0.8);
+}
+
+.power-btn {
+  width: auto;
+  height: 36px;
+  padding: 0 15px;
+  border: 1px solid rgba(99, 169, 216, 0.38);
+  border-radius: 2px;
+  background: rgba(10, 63, 104, 0.45);
+  color: #d4e8f7;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.power-btn:hover {
+  color: white;
+  border-color: #42b9f0;
+  background: rgba(19, 111, 169, 0.62);
+  transform: none;
+  box-shadow: none;
+}
+
+.hud-metric-strip {
+  top: 78px;
+  left: 22px;
+  right: calc(clamp(370px, 22vw, 430px) + 44px);
+  min-height: 72px;
+  padding: 9px 13px;
+  border: 1px solid var(--hud-line-soft);
+  border-left: 3px solid var(--hud-accent);
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(4, 25, 54, 0.91),
+    rgba(4, 28, 60, 0.76)
+  );
+  box-shadow: 0 7px 18px rgba(0, 12, 30, 0.25);
+  backdrop-filter: blur(10px);
+}
+
+.metric-group {
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+  gap: 0;
+}
+.metric-pill {
+  min-width: 110px;
+  padding: 6px 16px;
+  border: 0;
+  border-right: 1px solid rgba(96, 166, 212, 0.22);
+  border-radius: 0;
+  background: none;
+}
+.metric-pill:last-child {
+  border-right: 0;
+}
+.metric-label {
+  margin-bottom: 5px;
+  color: #769dbd;
+  font-size: 12px;
+}
+.metric-value {
+  color: #f0f8ff;
+  font-family: Arial, sans-serif;
+  font-size: 19px;
+}
+.metric-actions {
+  flex-wrap: nowrap;
+  gap: 7px;
+}
+.map-container .btn.hud-btn {
+  min-height: 36px;
+  padding: 8px 13px;
+  border-color: rgba(84, 165, 219, 0.4);
+  border-radius: 2px;
+  background: rgba(8, 59, 103, 0.72);
+  color: #b9d6ea;
+  font-size: 12px;
+  box-shadow: none;
+  white-space: nowrap;
+}
+.map-container .btn.hud-btn:hover {
+  color: white;
+  border-color: #36ace5;
+  background: rgba(12, 99, 157, 0.8);
+  box-shadow: none;
+}
+.map-container .btn.hud-btn.active {
+  color: white;
+  border-color: #42c4f5;
+  background: #116da9;
+  box-shadow: inset 0 -2px #49c9f7;
+}
+.map-container .btn.hud-btn.danger {
+  border-color: rgba(213, 116, 89, 0.65);
+  background: rgba(139, 54, 39, 0.82);
+}
+
+.building-source-switch {
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 2px;
+  border-color: rgba(84, 165, 219, 0.4);
+  background: rgba(8, 48, 86, 0.8);
+}
+.switch-label {
+  color: #8fb2cc;
+  font-size: 12px;
+}
+.building-source-select {
+  min-width: 118px;
+  height: 27px;
+  border: 0;
+  background: rgba(2, 29, 58, 0.9);
+  color: #d8ebf7;
+  font-size: 12px;
+}
+
+.compact-panel {
+  top: 78px;
+  right: 22px;
+  bottom: 50px;
+  width: clamp(370px, 22vw, 430px);
+}
+
+.hud-card,
+.route-layer-panel {
+  border: 1px solid var(--hud-line-soft);
+  border-top: 2px solid rgba(36, 157, 220, 0.7);
+  border-radius: 3px;
+  background: linear-gradient(
+    160deg,
+    rgba(4, 25, 54, 0.94),
+    rgba(3, 20, 43, 0.88)
+  );
+  box-shadow:
+    0 9px 24px rgba(0, 11, 28, 0.3),
+    inset 0 0 24px rgba(21, 111, 169, 0.06);
+  backdrop-filter: blur(11px);
+}
+
+.hud-card {
+  padding: 0 16px 16px;
+}
+.card-title-row {
+  min-height: 70px;
+  margin: 0 -16px 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(80, 158, 210, 0.2);
+  background: linear-gradient(90deg, rgba(14, 89, 139, 0.25), transparent);
+}
+.panel-eyebrow {
+  display: block;
+  margin-bottom: 2px;
+  color: #5085ab;
+  font:
+    9px Arial,
+    sans-serif;
+  letter-spacing: 1.3px;
+}
+.card-title-row h3 {
+  color: #dff3ff;
+  font-size: 18px;
+  letter-spacing: 0.5px;
+}
+.card-title-row h3::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 16px;
+  margin-right: 9px;
+  vertical-align: -2px;
+  background: var(--hud-accent);
+  box-shadow: 0 0 7px rgba(27, 169, 237, 0.7);
+}
+.mode-badge {
+  padding: 5px 11px;
+  border: 1px solid rgba(61, 183, 237, 0.38);
+  border-radius: 2px;
+  color: #62cff8;
+  background: rgba(16, 121, 177, 0.14);
+  font-size: 12px;
+}
+.mode-tip {
+  margin: 0 0 13px;
+  padding: 9px 11px;
+  border-left: 2px solid #268fc8;
+  background: rgba(24, 102, 152, 0.12);
+  color: #82abc7;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.route-info,
+.drone-list {
+  margin-top: 10px;
+}
+.current-route {
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.current-route h5 {
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+.info-item .label,
+.info-item .value {
+  font-size: 13px;
+}
+.route-item,
+.drone-item {
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.route-header,
+.drone-header {
+  margin-bottom: 9px;
+}
+.route-id,
+.drone-id {
+  font-size: 14px;
+}
+.route-distance,
+.drone-status {
+  font-size: 12px;
+}
+.route-points,
+.point-info,
+.drone-info-row {
+  font-size: 13px;
+}
+.point-info,
+.drone-info-row {
+  margin-top: 6px;
+}
+.empty-state {
+  padding: 18px 14px;
+  font-size: 13px;
+}
+.drone-list-header {
+  margin-bottom: 12px;
+}
+.drone-list-header h4 {
+  font-size: 15px;
+}
+.btn-collapse {
+  width: 30px;
+  height: 30px;
+  font-size: 13px;
+  line-height: 28px;
+}
+.btn-small {
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+.current-route {
+  border-left-color: #d49b42;
+  border-radius: 2px;
+  background: rgba(196, 135, 43, 0.12);
+}
+.route-item,
+.drone-item {
+  border-color: rgba(77, 148, 196, 0.22);
+  border-radius: 2px;
+  background: rgba(8, 52, 91, 0.42);
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+.route-item:hover,
+.drone-item:hover {
+  border-color: rgba(64, 181, 235, 0.5);
+  background: rgba(9, 66, 111, 0.58);
+}
+.route-id,
+.drone-list-header h4 {
+  color: #b8e5fb;
+}
+.drone-id {
+  color: #dceefa;
+}
+.drone-status {
+  border-radius: 2px;
+}
+.drone-status.flying {
+  color: #62dda7;
+  background: rgba(34, 168, 105, 0.14);
+}
+.empty-state {
+  border-radius: 2px;
+  border-color: rgba(73, 157, 213, 0.3);
+  background: rgba(7, 49, 84, 0.28);
+  color: #86a9c2;
+  line-height: 1.6;
+}
+.btn-collapse,
+.btn-small {
+  border-radius: 2px;
+  border-color: rgba(80, 164, 218, 0.4);
+  background: rgba(16, 93, 145, 0.24);
+  color: #9dd9f5;
+}
+
+.route-layer-panel {
+  left: 22px;
+  bottom: 50px;
+  width: clamp(310px, 18vw, 360px);
+  max-height: 38vh;
+  padding: 0 13px 13px;
+}
+.layer-panel-header {
+  min-height: 62px;
+  margin: 0 -13px 9px;
+  padding: 9px 13px;
+  border-bottom: 1px solid rgba(80, 158, 210, 0.2);
+  background: linear-gradient(90deg, rgba(14, 89, 139, 0.22), transparent);
+}
+.layer-panel-header > div:first-child span {
+  display: block;
+  color: #5085ab;
+  font:
+    9px Arial,
+    sans-serif;
+  letter-spacing: 1.2px;
+}
+.layer-panel-header h4 {
+  margin-top: 2px;
+  color: #dff3ff;
+  font-size: 16px;
+}
+.layer-item {
+  padding: 10px 9px;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(79, 142, 184, 0.12);
+  border-radius: 1px;
+}
+.layer-item:hover {
+  background: rgba(25, 113, 165, 0.22);
+}
+.layer-toggle {
+  min-width: 34px;
+  padding: 2px 6px;
+  font-size: 11px;
+  border-radius: 2px;
+}
+
+.map-status-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 23;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  padding: 0 22px;
+  border-top: 1px solid rgba(65, 147, 201, 0.4);
+  background: rgba(3, 20, 42, 0.88);
+  color: #7298b6;
+  font-size: 11px;
+  backdrop-filter: blur(8px);
+}
+.map-status-bar span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-status-bar i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #36cf8c;
+  box-shadow: 0 0 5px #36cf8c;
+}
+.map-status-bar .status-hint {
+  margin-left: auto;
+  color: #9db8ce;
+}
+
+.demo-stage-indicator {
+  bottom: 50px;
+  border-radius: 3px;
+  border-color: rgba(45, 171, 229, 0.55);
+  background: rgba(4, 26, 54, 0.92);
+  box-shadow: 0 8px 22px rgba(0, 12, 29, 0.34);
+}
+.demo-stage-index {
+  color: white;
+  background: #147bb7;
+}
+.loading-overlay,
+.error-overlay {
+  background: rgba(3, 18, 39, 0.92);
+  backdrop-filter: blur(8px);
+}
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border-width: 3px;
+  border-top-color: #28b7ed;
+}
+.loading-overlay p {
+  color: #b9d8ea;
+  font-size: 13px;
+}
+.error-content {
+  border-width: 1px;
+  border-radius: 3px;
+  background: rgba(84, 27, 30, 0.72);
+}
+
+@media (max-width: 1280px) {
+  .hud-top {
+    grid-template-columns: minmax(290px, 1fr) auto minmax(290px, 1fr);
+  }
+  .map-nav button {
+    min-width: 96px;
+    padding: 0 15px;
+  }
+  .hud-metric-strip {
+    right: 386px;
+  }
+  .compact-panel {
+    width: 350px;
+  }
+  .metric-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 960px) {
+  .hud-top {
+    grid-template-columns: 1fr auto;
+  }
+  .map-nav {
+    display: none;
+  }
+  .hud-system-meta {
+    grid-column: 2;
+  }
+  .hud-metric-strip {
+    top: 76px;
+    left: 10px;
+    right: 10px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .metric-actions {
+    justify-content: flex-end;
+  }
+  .compact-panel {
+    top: 226px;
+    right: 10px;
+    width: min(380px, calc(50vw - 15px));
+  }
+  .route-layer-panel {
+    left: 10px;
+    width: min(340px, calc(50vw - 15px));
+  }
+}
+
+@media (max-width: 640px) {
+  .map-brand-copy small,
+  .operator {
+    display: none;
+  }
+  .map-brand-copy strong {
+    font-size: 13px;
+  }
+  .hud-time {
+    width: 104px;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  .hud-time::before {
+    display: none;
+  }
+  .hud-system-meta {
+    gap: 6px;
+  }
+  .metric-group {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .metric-pill:nth-child(2) {
+    border-right: 0;
+  }
+  .hud-metric-strip {
+    max-height: 146px;
+    overflow-y: auto;
+  }
+  .metric-actions {
+    justify-content: flex-start;
+  }
+  .compact-panel {
+    top: 252px;
+    width: calc(100vw - 20px);
+    max-height: 34vh;
+    bottom: auto;
+  }
+  .route-layer-panel {
+    width: calc(100vw - 20px);
+    max-height: 25vh;
+  }
+  .map-status-bar span:nth-child(2),
+  .map-status-bar span:last-child {
+    display: none;
   }
 }
 
