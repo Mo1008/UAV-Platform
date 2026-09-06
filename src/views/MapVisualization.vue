@@ -14,7 +14,7 @@
           </svg>
         </span>
         <span class="map-brand-copy">
-          <strong>疆理低空数字系统</strong>
+          <strong>疆理无人机调空系统</strong>
           <small>LOW-ALTITUDE DIGITAL SUPERVISION</small>
         </span>
       </div>
