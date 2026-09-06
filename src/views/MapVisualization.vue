@@ -14,7 +14,7 @@
           </svg>
         </span>
         <span class="map-brand-copy">
-          <strong>疆理低空数字平台</strong>
+          <strong>疆理低空数字系统</strong>
           <small>LOW-ALTITUDE DIGITAL SUPERVISION</small>
         </span>
       </div>
@@ -588,7 +588,7 @@ let demoDrones = []; // 监测模式下的无人机实体
 let demoInterval = null; // 监测模式刷新定时器
 let demoSequenceId = 0; // 用于取消尚未完成的镜头序列
 let demoCameraAnimationCancel = null;
-let demoFirstPersonTickRemove = null;
+let demoFollowTickRemove = null;
 let demoOwnsTifImagery = false;
 const demoRouteCount = ref(0);
 const demoRouteDistanceKm = ref(0);
@@ -606,12 +606,16 @@ const DEMO_STAGES = {
     title: "航路网络展开",
     subtitle: "ROUTE NETWORK OVERVIEW",
   },
-  cockpit: {
+  follow: {
     index: "03",
-    title: "无人机第一视角",
-    subtitle: "UAV FIRST-PERSON VIEW",
+    title: "无人机跟随视角",
+    subtitle: "UAV FOLLOW CAM",
   },
 };
+
+// 第三阶段“跟随视角”相机参数：位于无人机后上方，无人机为视觉中心。
+const DEMO_FOLLOW_BEHIND = 75; // 无人机后方水平距离（米）
+const DEMO_FOLLOW_UP = 18; // 无人机上方垂直高度（米）
 
 const modeGuide = computed(() =>
   mode.value === "planning"
@@ -2602,7 +2606,7 @@ const flyCamera = (options, sequenceId) =>
       };
 
       // 指定外接球时用 flyToBoundingSphere，让镜头真正“看向”目标中心；
-      // 否则回退到 destination + orientation 的 flyTo（用于第一视角等场景）。
+      // 否则回退到 destination + orientation 的 flyTo（用于跟随视角等场景）。
       if (options.boundingSphere) {
         viewer.camera.flyToBoundingSphere(options.boundingSphere, {
           offset: options.offset,
@@ -2900,7 +2904,7 @@ const startDemo = async ({ cinematic = false } = {}) => {
     return;
   }
 
-  // 三段式演示：低风险区域俯瞰 → 航路环绕展示 → 无人机第一视角
+  // 三段式演示：低风险区域俯瞰 → 航路环绕展示 → 无人机跟随视角
   addLog("进入监测模式，开始自动镜头编排...");
 
   demoStage.value = DEMO_STAGES.risk;
@@ -2928,13 +2932,13 @@ const startDemo = async ({ cinematic = false } = {}) => {
   await waitForDemo(5000, sequenceId);
   if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
 
-  demoStage.value = DEMO_STAGES.cockpit;
-  const cockpitReady = await transitionToDemoFirstPerson(
+  demoStage.value = DEMO_STAGES.follow;
+  const followReady = await transitionToDemoFollowCamera(
     demoDrones[0],
     sequenceId,
   );
-  if (!cockpitReady) return;
-  startDemoFirstPerson(demoDrones[0], sequenceId);
+  if (!followReady) return;
+  startDemoFollowCamera(demoDrones[0], sequenceId);
   startDemoPanelUpdates();
 };
 
@@ -3062,7 +3066,7 @@ const createDemoFlights = () => {
   addLog(`监测模式: ${demoDrones.length} 架无人机开始飞行`, "success");
 };
 
-const transitionToDemoFirstPerson = async (drone, sequenceId) => {
+const transitionToDemoFollowCamera = async (drone, sequenceId) => {
   const positionProperty = drone?._demoPositionProperty;
   if (!viewer || !positionProperty) return false;
 
@@ -3092,28 +3096,53 @@ const transitionToDemoFirstPerson = async (drone, sequenceId) => {
     arrivalPosition,
     new Cesium.Cartesian3(),
   );
+
+  // 相机落在无人机后上方：先沿反方向后退，再向上抬高。
+  const behind = Cesium.Cartesian3.negate(direction, new Cesium.Cartesian3());
   const destination = Cesium.Cartesian3.add(
     arrivalPosition,
-    Cesium.Cartesian3.multiplyByScalar(surfaceUp, 3.5, new Cesium.Cartesian3()),
+    Cesium.Cartesian3.add(
+      Cesium.Cartesian3.multiplyByScalar(
+        behind,
+        DEMO_FOLLOW_BEHIND,
+        new Cesium.Cartesian3(),
+      ),
+      Cesium.Cartesian3.multiplyByScalar(
+        surfaceUp,
+        DEMO_FOLLOW_UP,
+        new Cesium.Cartesian3(),
+      ),
+      new Cesium.Cartesian3(),
+    ),
+    new Cesium.Cartesian3(),
+  );
+
+  // 看向无人机，使无人机成为视觉中心。
+  const look = Cesium.Cartesian3.normalize(
+    Cesium.Cartesian3.subtract(
+      arrivalPosition,
+      destination,
+      new Cesium.Cartesian3(),
+    ),
     new Cesium.Cartesian3(),
   );
 
   return flyCamera(
     {
       destination,
-      orientation: { direction, up: surfaceUp },
+      orientation: { direction: look, up: surfaceUp },
       duration: 1.4,
     },
     sequenceId,
   );
 };
 
-const startDemoFirstPerson = (drone, sequenceId) => {
+const startDemoFollowCamera = (drone, sequenceId) => {
   if (!viewer || !drone?._demoPositionProperty) return;
 
-  if (demoFirstPersonTickRemove) {
-    demoFirstPersonTickRemove();
-    demoFirstPersonTickRemove = null;
+  if (demoFollowTickRemove) {
+    demoFollowTickRemove();
+    demoFollowTickRemove = null;
   }
 
   viewer.scene.screenSpaceCameraController.enableInputs = false;
@@ -3121,9 +3150,12 @@ const startDemoFirstPerson = (drone, sequenceId) => {
   const scratchNextTime = new Cesium.JulianDate();
   const scratchDirection = new Cesium.Cartesian3();
   const scratchSurfaceUp = new Cesium.Cartesian3();
+  const scratchBehind = new Cesium.Cartesian3();
+  const scratchOffset = new Cesium.Cartesian3();
   const scratchCameraPosition = new Cesium.Cartesian3();
+  const scratchLook = new Cesium.Cartesian3();
 
-  const updateFirstPersonCamera = (clock) => {
+  const updateFollowCamera = (clock) => {
     if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
 
     const position = positionProperty.getValue(clock.currentTime);
@@ -3139,9 +3171,22 @@ const startDemoFirstPerson = (drone, sequenceId) => {
     if (Cesium.Cartesian3.magnitudeSquared(scratchDirection) < 0.01) return;
     Cesium.Cartesian3.normalize(scratchDirection, scratchDirection);
     Cesium.Cartesian3.normalize(position, scratchSurfaceUp);
+
+    // 相机位置 = 无人机位置 - 前进方向 * 后距 + 上方向 * 高差
+    Cesium.Cartesian3.negate(scratchDirection, scratchBehind);
+    Cesium.Cartesian3.multiplyByScalar(
+      scratchBehind,
+      DEMO_FOLLOW_BEHIND,
+      scratchOffset,
+    );
     Cesium.Cartesian3.multiplyByScalar(
       scratchSurfaceUp,
-      3.5,
+      DEMO_FOLLOW_UP,
+      scratchCameraPosition,
+    );
+    Cesium.Cartesian3.add(
+      scratchOffset,
+      scratchCameraPosition,
       scratchCameraPosition,
     );
     Cesium.Cartesian3.add(
@@ -3150,20 +3195,23 @@ const startDemoFirstPerson = (drone, sequenceId) => {
       scratchCameraPosition,
     );
 
+    // 看向无人机，使其保持在画面中心。
+    Cesium.Cartesian3.subtract(position, scratchCameraPosition, scratchLook);
+    Cesium.Cartesian3.normalize(scratchLook, scratchLook);
+
     viewer.camera.setView({
       destination: scratchCameraPosition,
       orientation: {
-        direction: scratchDirection,
+        direction: scratchLook,
         up: scratchSurfaceUp,
       },
     });
   };
 
-  demoFirstPersonTickRemove = viewer.clock.onTick.addEventListener(
-    updateFirstPersonCamera,
-  );
-  updateFirstPersonCamera(viewer.clock);
-  addLog("已切换至演示无人机第一视角", "success");
+  demoFollowTickRemove =
+    viewer.clock.onTick.addEventListener(updateFollowCamera);
+  updateFollowCamera(viewer.clock);
+  addLog("已切换至演示无人机跟随视角", "success");
 };
 
 // 停止监测模式
@@ -3180,9 +3228,9 @@ const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
     demoCameraAnimationCancel();
     demoCameraAnimationCancel = null;
   }
-  if (demoFirstPersonTickRemove) {
-    demoFirstPersonTickRemove();
-    demoFirstPersonTickRemove = null;
+  if (demoFollowTickRemove) {
+    demoFollowTickRemove();
+    demoFollowTickRemove = null;
   }
 
   // 清除定时器
