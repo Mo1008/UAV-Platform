@@ -18,20 +18,6 @@
           <small>LOW-ALTITUDE DIGITAL SUPERVISION</small>
         </span>
       </div>
-      <nav class="map-nav" aria-label="地图业务导航">
-        <button
-          :class="{ active: mode === 'planning' }"
-          @click="switchMode('planning')"
-        >
-          航路规划
-        </button>
-        <button
-          :class="{ active: mode === 'demo' }"
-          @click="switchMode('demo')"
-        >
-          运行监测
-        </button>
-      </nav>
       <div class="hud-system-meta">
         <div
           :class="['hud-time', { 'is-paused': demoPaused }]"
@@ -43,7 +29,9 @@
           @keydown.enter="playCinematicDemo"
           @keydown.space.prevent="playCinematicDemo"
         >
-          <span class="demo-control-label">{{ demoPaused ? "继续" : mode === "demo" && demoStage ? "暂停" : "演示" }}</span>
+          <span class="demo-control-label">{{
+            demoPaused ? "继续" : mode === "demo" && demoStage ? "暂停" : "演示"
+          }}</span>
           {{ dashboardTime }}
         </div>
         <span class="operator"><i></i> 管理员</span>
@@ -52,7 +40,9 @@
     </header>
 
     <section class="hud-metric-strip" aria-label="运行概况与地图工具">
-      <div :class="['metric-actions', { 'side-collapsed': leftPanelCollapsed }]">
+      <div
+        :class="['metric-actions', { 'side-collapsed': leftPanelCollapsed }]"
+      >
         <h3 class="map-tools-title">场景图层控制</h3>
         <button
           :class="['btn', 'hud-btn', { active: showBasemap }]"
@@ -75,13 +65,21 @@
           清空航路
         </button>
         <div class="metric-group">
-          <div class="metric-pill">
+          <button
+            class="metric-pill metric-mode-toggle"
+            :title="mode === 'planning' ? '切换到运行监测' : '切换到航路规划'"
+            @click="switchMode(mode === 'planning' ? 'demo' : 'planning')"
+          >
             <span class="metric-label">运行模式</span>
-            <span class="metric-value">{{ mode === "planning" ? "规划" : "监测" }}</span>
-          </div>
+            <span class="metric-value">{{
+              mode === "planning" ? "规划" : "监测"
+            }}</span>
+          </button>
           <div class="metric-pill">
             <span class="metric-label">飞行无人机</span>
-            <span class="metric-value">{{ activeDrones.length }} <small>架</small></span>
+            <span class="metric-value"
+              >{{ activeDrones.length }} <small>架</small></span
+            >
           </div>
           <div class="metric-pill">
             <span class="metric-label">{{ routeMetricLabel }}</span>
@@ -89,32 +87,137 @@
           </div>
           <div class="metric-pill">
             <span class="metric-label">{{ distanceMetricLabel }}</span>
-            <span class="metric-value">{{ routeMetricDistance }} <small>km</small></span>
+            <span class="metric-value"
+              >{{ routeMetricDistance }} <small>km</small></span
+            >
           </div>
         </div>
         <section class="mini-trend" aria-label="近六小时运行趋势">
-          <div class="mini-section-title"><strong>运行趋势</strong><span>近 6 小时</span></div>
-          <svg viewBox="0 0 300 92" preserveAspectRatio="none" aria-hidden="true">
-            <defs><linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29b8f2" stop-opacity=".42"/><stop offset="1" stop-color="#29b8f2" stop-opacity="0"/></linearGradient></defs>
+          <div class="mini-section-title">
+            <strong>运行趋势</strong><span>近 6 小时</span>
+          </div>
+          <svg
+            viewBox="0 0 300 92"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#29b8f2" stop-opacity=".42" />
+                <stop offset="1" stop-color="#29b8f2" stop-opacity="0" />
+              </linearGradient>
+            </defs>
             <path class="trend-grid" d="M0 18H300M0 46H300M0 74H300" />
-            <path class="trend-area" d="M0 76 L42 68 L88 70 L136 49 L184 58 L232 30 L300 20 L300 92 L0 92 Z" />
-            <polyline class="trend-line" points="0,76 42,68 88,70 136,49 184,58 232,30 300,20" />
+            <path class="trend-area" :d="trendAreaPath" />
+            <polyline class="trend-line" :points="trendLinePoints" />
           </svg>
-          <div class="trend-axis"><span>14:00</span><span>16:00</span><span>18:00</span><span>20:00</span></div>
+          <div class="trend-axis">
+            <span v-for="(label, i) in trendAxisLabels" :key="i">{{
+              label
+            }}</span>
+          </div>
         </section>
         <section class="mini-load" aria-label="近七日任务架次">
-          <div class="mini-section-title"><strong>任务架次</strong><span>近 7 日</span></div>
+          <div class="mini-section-title">
+            <strong>任务架次</strong><span>近 7 日</span>
+          </div>
           <div class="bar-chart" aria-hidden="true">
-            <i style="--value: 42%"><span>一</span></i><i style="--value: 58%"><span>二</span></i><i style="--value: 51%"><span>三</span></i><i style="--value: 76%"><span>四</span></i><i style="--value: 64%"><span>五</span></i><i style="--value: 88%"><span>六</span></i><i style="--value: 70%"><span>日</span></i>
+            <i
+              v-for="(d, i) in weekTaskStats"
+              :key="i"
+              :style="{ '--value': d.value }"
+              ><span>{{ d.label }}</span></i
+            >
+          </div>
+        </section>
+        <section class="mini-airspace" aria-label="空域占用率">
+          <div class="mini-section-title">
+            <strong>空域占用</strong><span>实时</span>
+          </div>
+          <div class="airspace-body">
+            <div class="airspace-ring">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <defs>
+                  <linearGradient
+                    id="mv-airspace-grad"
+                    x1="0"
+                    y1="0"
+                    x2="1"
+                    y2="1"
+                  >
+                    <stop offset="0" stop-color="#34b9e9" />
+                    <stop offset="1" stop-color="#63dfc5" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="60" cy="60" r="48" />
+                <circle
+                  class="ring-value"
+                  cx="60"
+                  cy="60"
+                  r="48"
+                  transform="rotate(-90 60 60)"
+                />
+              </svg>
+              <div class="airspace-ring-label">
+                <strong>68%</strong>
+                <small>占用率</small>
+              </div>
+            </div>
+            <div class="airspace-legend">
+              <div class="airspace-legend-row">
+                <i class="dot dot-cyan"></i>
+                <span>适飞空域</span>
+                <em>34</em>
+              </div>
+              <div class="airspace-legend-row">
+                <i class="dot dot-amber"></i>
+                <span>管制空域</span>
+                <em>12</em>
+              </div>
+              <div class="airspace-legend-row">
+                <i class="dot dot-red"></i>
+                <span>禁飞区域</span>
+                <em>5</em>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="mini-weather" aria-label="实时气象">
+          <div class="mini-section-title">
+            <strong>实时气象</strong><span>武汉</span>
+          </div>
+          <div class="weather-grid">
+            <div class="weather-cell">
+              <span>风速</span>
+              <strong>3.2<small>m/s</small></strong>
+            </div>
+            <div class="weather-cell">
+              <span>风向</span>
+              <strong>东南</strong>
+            </div>
+            <div class="weather-cell">
+              <span>能见度</span>
+              <strong>8.6<small>km</small></strong>
+            </div>
+            <div class="weather-cell">
+              <span>温度</span>
+              <strong>24<small>℃</small></strong>
+            </div>
           </div>
         </section>
       </div>
     </section>
     <button
-      :class="['side-panel-toggle', 'left-toggle', { collapsed: leftPanelCollapsed }]"
+      :class="[
+        'side-panel-toggle',
+        'left-toggle',
+        { collapsed: leftPanelCollapsed },
+      ]"
       :title="leftPanelCollapsed ? '展开左侧栏' : '折叠左侧栏'"
       @click="leftPanelCollapsed = !leftPanelCollapsed"
-    >{{ leftPanelCollapsed ? "›" : "‹" }}</button>
+    >
+      {{ leftPanelCollapsed ? "›" : "‹" }}
+    </button>
 
     <aside
       :class="[
@@ -173,19 +276,33 @@
       <div v-else class="drone-list">
         <div class="drone-list-header">
           <h4>飞行无人机 ({{ activeDrones.length }})</h4>
-          <button
-            class="btn-collapse"
-            @click="droneListCollapsed = !droneListCollapsed"
-            :title="droneListCollapsed ? '展开' : '折叠'"
-          >
-            {{ droneListCollapsed ? "▼" : "▲" }}
-          </button>
+          <div class="drone-list-tools">
+            <button
+              v-if="hiddenDroneCount > 0"
+              class="btn-collapse btn-more"
+              :title="showAllDrones ? '收起列表' : '展开全部无人机'"
+              @click="showAllDrones = !showAllDrones"
+            >
+              {{ showAllDrones ? "收起" : `+${hiddenDroneCount}` }}
+            </button>
+            <button
+              class="btn-collapse"
+              @click="droneListCollapsed = !droneListCollapsed"
+              :title="droneListCollapsed ? '展开' : '折叠'"
+            >
+              {{ droneListCollapsed ? "▼" : "▲" }}
+            </button>
+          </div>
         </div>
         <div
-          class="collapsible-body"
+          class="collapsible-body drone-scroll"
           :class="{ collapsed: droneListCollapsed }"
         >
-          <div class="drone-item" v-for="drone in activeDrones" :key="drone.id">
+          <div
+            class="drone-item"
+            v-for="drone in displayedDrones"
+            :key="drone.id"
+          >
             <div class="drone-header">
               <span class="drone-id">{{ drone.id }}</span>
               <span :class="['drone-status', drone.status]">
@@ -204,30 +321,124 @@
               <span>航路: {{ drone.layer }}</span>
             </div>
           </div>
+          <div
+            v-if="hiddenDroneCount > 0 && !showAllDrones"
+            class="drone-list-more"
+            @click="showAllDrones = true"
+          >
+            还有 {{ hiddenDroneCount }} 架未显示 · 点击展开
+          </div>
         </div>
       </div>
 
+      <section class="mission-progress" aria-label="今日任务完成度">
+        <div class="mini-section-title">
+          <strong>今日任务</strong><span>完成度</span>
+        </div>
+        <div class="mission-stats">
+          <div class="mission-stat">
+            <strong>128</strong>
+            <span>总架次</span>
+          </div>
+          <div class="mission-stat">
+            <strong>96</strong>
+            <span>已完成</span>
+          </div>
+          <div class="mission-stat">
+            <strong>75%</strong>
+            <span>完成率</span>
+          </div>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <i style="width: 75%"></i>
+        </div>
+      </section>
+
+      <section class="signal-section" aria-label="通信链路质量">
+        <div class="mini-section-title">
+          <strong>通信链路</strong><span>链路质量</span>
+        </div>
+        <div class="signal-list">
+          <div class="signal-row">
+            <span class="signal-name">5G 主链路</span>
+            <span class="signal-bars"
+              ><i class="on"></i><i class="on"></i><i class="on"></i
+              ><i class="on"></i><i class="on"></i
+            ></span>
+            <em>98%</em>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">4G 备链路</span>
+            <span class="signal-bars"
+              ><i class="on"></i><i class="on"></i><i class="on"></i
+              ><i class="on"></i><i></i
+            ></span>
+            <em>82%</em>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">北斗定位</span>
+            <span class="signal-bars"
+              ><i class="on"></i><i class="on"></i><i class="on"></i><i></i
+              ><i></i
+            ></span>
+            <em>64%</em>
+          </div>
+          <div class="signal-row">
+            <span class="signal-name">地面站</span>
+            <span class="signal-bars"
+              ><i class="on"></i><i class="on"></i><i class="on"></i
+              ><i class="on"></i><i class="on"></i
+            ></span>
+            <em>100%</em>
+          </div>
+        </div>
+      </section>
+
       <section class="alarm-table-section">
-        <div class="mini-section-title"><strong>实时告警</strong><span>今日 4 条</span></div>
+        <div class="mini-section-title">
+          <strong>实时告警</strong><span>今日 {{ alarmRows.length }} 条</span>
+        </div>
         <table>
-          <thead><tr><th>等级</th><th>事件</th><th>区域</th><th>时间</th></tr></thead>
+          <thead>
+            <tr>
+              <th>等级</th>
+              <th>事件</th>
+              <th>区域</th>
+              <th>时间</th>
+            </tr>
+          </thead>
           <tbody>
-            <tr><td><i class="alarm-level high">高</i></td><td>低电量告警</td><td>江汉区</td><td>15:42</td></tr>
-            <tr><td><i class="alarm-level medium">中</i></td><td>航线偏移</td><td>武昌区</td><td>15:31</td></tr>
-            <tr><td><i class="alarm-level low">低</i></td><td>信号波动</td><td>洪山区</td><td>15:18</td></tr>
+            <tr v-for="alarm in alarmRows" :key="alarm.text">
+              <td>
+                <i :class="['alarm-level', alarm.level]">{{ alarm.label }}</i>
+              </td>
+              <td>{{ alarm.text }}</td>
+              <td>{{ alarm.area }}</td>
+              <td>{{ alarm.time }}</td>
+            </tr>
           </tbody>
         </table>
       </section>
     </aside>
     <button
-      :class="['side-panel-toggle', 'right-toggle', { collapsed: rightPanelCollapsed }]"
+      :class="[
+        'side-panel-toggle',
+        'right-toggle',
+        { collapsed: rightPanelCollapsed },
+      ]"
       :title="rightPanelCollapsed ? '展开右侧栏' : '折叠右侧栏'"
       @click="rightPanelCollapsed = !rightPanelCollapsed"
-    >{{ rightPanelCollapsed ? "‹" : "›" }}</button>
+    >
+      {{ rightPanelCollapsed ? "‹" : "›" }}
+    </button>
 
     <div
       v-if="routeLayersIndex.length > 0"
-      :class="['route-layer-panel', 'tech-border', { 'side-collapsed': leftPanelCollapsed }]"
+      :class="[
+        'route-layer-panel',
+        'tech-border',
+        { 'side-collapsed': leftPanelCollapsed },
+      ]"
     >
       <div class="layer-panel-header">
         <div>
@@ -341,18 +552,30 @@ let activeBuildingTileset = null;
 const cityGroundEntities = [];
 
 // 状态
-const mode = ref("planning"); // 'planning' 或 'demo'
+const mode = ref("demo"); // 'demo' 或 'planning'，默认进入运行监测
 const currentRoutePoints = ref([]); // 当前正在规划的航线点
 const allRoutes = ref([]); // 所有已完成的航线
 const activeDrones = ref([]);
 
 // 面板折叠状态
 const droneListCollapsed = ref(false);
+const showAllDrones = ref(false);
+const MAX_VISIBLE_DRONES = 5;
+// 监测模式下默认只展示前几架，其余收起，避免挤压下方告警/链路等组件
+const displayedDrones = computed(() =>
+  showAllDrones.value
+    ? activeDrones.value
+    : activeDrones.value.slice(0, MAX_VISIBLE_DRONES),
+);
+const hiddenDroneCount = computed(() =>
+  Math.max(0, activeDrones.value.length - MAX_VISIBLE_DRONES),
+);
 const layerPanelCollapsed = ref(false);
 const leftPanelCollapsed = ref(false);
 const rightPanelCollapsed = ref(false);
 const demoPaused = ref(false);
 const dashboardTime = ref("");
+const now = ref(new Date());
 let dashboardClock = null;
 
 // 航路图层数据
@@ -462,7 +685,8 @@ const calcLineDistanceKm = (coordsArr, height) => {
 };
 
 const updateDashboardTime = () => {
-  const now = new Date();
+  const current = new Date();
+  now.value = current;
   const days = [
     "星期日",
     "星期一",
@@ -475,9 +699,105 @@ const updateDashboardTime = () => {
   const pad = (n) => String(n).padStart(2, "0");
 
   dashboardTime.value =
-    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} ` +
-    `${now.getFullYear()}年${pad(now.getMonth() + 1)}月${pad(now.getDate())}日 ${days[now.getDay()]}`;
+    `${pad(current.getHours())}:${pad(current.getMinutes())}:${pad(current.getSeconds())} ` +
+    `${current.getFullYear()}年${pad(current.getMonth() + 1)}月${pad(current.getDate())}日 ${days[current.getDay()]}`;
 };
+
+// 时间感知的展示数据：趋势轴 / 告警 / 任务架次都跟随当前时间，避免显示未来时间
+const trendAxisLabels = computed(() => {
+  const base = now.value;
+  const labels = [];
+  for (let i = 6; i >= 0; i -= 2) {
+    const d = new Date(base.getTime() - i * 3600 * 1000);
+    labels.push(`${String(d.getHours()).padStart(2, "0")}:00`);
+  }
+  return labels;
+});
+
+const alarmRows = computed(() => {
+  const base = now.value;
+  const fmt = (offsetMinutes) => {
+    const d = new Date(base.getTime() - offsetMinutes * 60 * 1000);
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  return [
+    {
+      level: "high",
+      label: "高",
+      text: "低电量告警",
+      area: "江汉区",
+      time: fmt(8),
+    },
+    {
+      level: "medium",
+      label: "中",
+      text: "航线偏移",
+      area: "武昌区",
+      time: fmt(19),
+    },
+    {
+      level: "low",
+      label: "低",
+      text: "信号波动",
+      area: "洪山区",
+      time: fmt(34),
+    },
+  ];
+});
+
+const weekTaskStats = computed(() => {
+  const values = [42, 58, 51, 76, 64, 88, 70];
+  const names = ["日", "一", "二", "三", "四", "五", "六"];
+  const base = now.value;
+  return values.map((value, i) => {
+    const d = new Date(base.getTime() - (values.length - 1 - i) * 86400 * 1000);
+    return { value: `${value}%`, label: names[d.getDay()] };
+  });
+});
+
+// 日间活跃度模型：清晨爬升 → 白天高峰（小幅波动）→ 傍晚回落 → 夜间低位
+const dailyActivity = (h) => {
+  const logistic = (x) => 1 / (1 + Math.exp(-x));
+  const rise = logistic((h - 7) / 0.9); // 约 6 点起、10 点达峰
+  const fall = 1 - logistic((h - 18) / 1.1); // 约 17 点起、21 点见底
+  return rise * fall;
+};
+
+const trendPoints = computed(() => {
+  const base = now.value.getTime();
+  const N = 31;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const x = (300 * i) / (N - 1);
+    const t = new Date(base + (-6 + (6 * i) / (N - 1)) * 3600 * 1000);
+    const h = t.getHours() + t.getMinutes() / 60;
+    const activity = dailyActivity(h);
+    // 高峰时段叠加小幅波动，波动幅度随活跃度变化
+    const wiggle =
+      0.05 * activity * Math.sin(h * 1.7) +
+      0.04 * activity * Math.sin(h * 3.9 + 1.3);
+    const value = Math.max(0, Math.min(1, 0.18 + 0.82 * activity + wiggle));
+    const y = 84 - value * 64;
+    pts.push({ x, y });
+  }
+  return pts;
+});
+
+const trendLinePoints = computed(() =>
+  trendPoints.value.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" "),
+);
+
+const trendAreaPath = computed(() => {
+  const pts = trendPoints.value;
+  return (
+    `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} ` +
+    pts
+      .slice(1)
+      .map((p) => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(" ") +
+    " L300 92 L0 92 Z"
+  );
+});
 
 // 实体引用
 const entities = {
@@ -952,8 +1272,7 @@ const transitionTifImageryAlpha = (
 
     const progress = Math.min(1, (now - startedAt) / safeDuration);
     const easedProgress = 1 - Math.pow(1 - progress, 3);
-    layer.alpha =
-      startAlpha + (targetAlpha - startAlpha) * easedProgress;
+    layer.alpha = startAlpha + (targetAlpha - startAlpha) * easedProgress;
 
     if (progress < 1) {
       tifImageryTransitionFrame = requestAnimationFrame(animate);
@@ -1419,6 +1738,11 @@ const initCesium = async () => {
 
     isLoading.value = false;
     addLog("🎉 Cesium 初始化完成！", "success");
+
+    // 默认进入运行监测：初始化完成后自动开始监测
+    if (mode.value === "demo") {
+      startDemo({ cinematic: false });
+    }
   } catch (error) {
     addLog(`❌ Cesium 初始化失败: ${error.message}`, "error");
     console.error("完整错误信息:", error);
@@ -2024,6 +2348,25 @@ const generateRoute = () => {
   );
 };
 
+// 无人机朝向：沿速度方向飞行，并校正机头方向。
+// CesiumDrone 模型机头在局部 -Y 轴，而 VelocityOrientationProperty 让 +X 对齐速度，
+// 因此需绕 Z 轴转 +90° 把机头（-Y）转到 +X（前进方向）。
+const makeDroneOrientation = (positionProperty) => {
+  const velocityOrientation = new Cesium.VelocityOrientationProperty(
+    positionProperty,
+  );
+  const noseCorrection = Cesium.Quaternion.fromAxisAngle(
+    Cesium.Cartesian3.UNIT_Z,
+    Cesium.Math.PI_OVER_TWO,
+    new Cesium.Quaternion(),
+  );
+  return new Cesium.CallbackProperty((time, result) => {
+    const base = velocityOrientation.getValue(time, new Cesium.Quaternion());
+    if (!Cesium.defined(base)) return undefined;
+    return Cesium.Quaternion.multiply(base, noseCorrection, result);
+  }, false);
+};
+
 // 创建沿航线飞行的无人机
 const createDroneOnRoute = (positions, color, routeIdx) => {
   const totalTime = 30; // 飞行总时间（秒）
@@ -2056,13 +2399,14 @@ const createDroneOnRoute = (positions, color, routeIdx) => {
   const droneEntity = viewer.entities.add({
     position: positionProperty,
 
-    // 使用发光点表示无人机
-    point: {
-      pixelSize: 14,
+    // 使用 3D 无人机模型表示无人机
+    model: {
+      uri: "/models/CesiumDrone.glb",
+      scale: 0.7,
+      minimumPixelSize: 64,
       color: color,
-      outlineColor: Cesium.Color.WHITE,
-      outlineWidth: 2,
-      scaleByDistance: new Cesium.NearFarScalar(500, 1.5, 50000, 0.6),
+      colorBlendMode: Cesium.ColorBlendMode.REPLACE,
+      orientation: makeDroneOrientation(positionProperty),
       distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 200000),
     },
 
@@ -2074,7 +2418,7 @@ const createDroneOnRoute = (positions, color, routeIdx) => {
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
       outlineWidth: 2,
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-      pixelOffset: new Cesium.Cartesian2(0, -15),
+      pixelOffset: new Cesium.Cartesian2(0, -16),
       scaleByDistance: new Cesium.NearFarScalar(500, 1.0, 50000, 0.4),
     },
 
@@ -2542,6 +2886,7 @@ const startDemoPanelUpdates = () => {
 
 const startDemo = async ({ cinematic = false } = {}) => {
   const sequenceId = ++demoSequenceId;
+  showAllDrones.value = false;
 
   if (!cinematic) {
     demoStage.value = null;
@@ -2655,13 +3000,14 @@ const createDemoFlights = () => {
 
       const drone = viewer.entities.add({
         position: posProp,
-        point: {
+        model: {
           show: droneVisibleProperty,
-          pixelSize: 12,
+          uri: "/models/CesiumDrone.glb",
+          scale: 0.7,
+          minimumPixelSize: 36,
           color: color,
-          outlineColor: Cesium.Color.WHITE,
-          outlineWidth: 2,
-          scaleByDistance: new Cesium.NearFarScalar(500, 1.5, 80000, 0.5),
+          colorBlendMode: Cesium.ColorBlendMode.REPLACE,
+          orientation: makeDroneOrientation(posProp),
         },
         label: {
           show: droneVisibleProperty,
@@ -2671,7 +3017,7 @@ const createDemoFlights = () => {
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           outlineWidth: 2,
           verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-          pixelOffset: new Cesium.Cartesian2(0, -14),
+          pixelOffset: new Cesium.Cartesian2(0, -16),
           scaleByDistance: new Cesium.NearFarScalar(500, 1.0, 80000, 0.3),
         },
         path: {
@@ -3940,8 +4286,13 @@ onUnmounted(() => {
   color: #48c5f4;
   font-size: 11px;
 }
-.hud-time.is-paused { border-color: #d49c3d; background: rgba(99, 64, 15, .48); }
-.hud-time.is-paused .demo-control-label { color: #ffd077; }
+.hud-time.is-paused {
+  border-color: #d49c3d;
+  background: rgba(99, 64, 15, 0.48);
+}
+.hud-time.is-paused .demo-control-label {
+  color: #ffd077;
+}
 
 .hud-time:hover,
 .hud-time:focus-visible {
@@ -4479,128 +4830,502 @@ onUnmounted(() => {
   --screen-gap: clamp(16px, 1.4vw, 28px);
   color: #e5f3ff;
 }
-.hud-background-grid { display: none; }
+.hud-background-grid {
+  display: none;
+}
 .map-container::after {
-  background: linear-gradient(90deg, rgba(2, 14, 29, .86), transparent 32%, transparent 68%, rgba(2, 14, 29, .86)),
-    linear-gradient(180deg, rgba(2, 14, 29, .6), transparent 22%, transparent 78%, rgba(2, 14, 29, .65));
-  box-shadow: inset 0 0 0 1px #21527d, inset 0 -5px 0 rgba(25, 102, 176, .2);
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 14, 29, 0.86),
+      transparent 32%,
+      transparent 68%,
+      rgba(2, 14, 29, 0.86)
+    ),
+    linear-gradient(
+      180deg,
+      rgba(2, 14, 29, 0.6),
+      transparent 22%,
+      transparent 78%,
+      rgba(2, 14, 29, 0.65)
+    );
+  box-shadow:
+    inset 0 0 0 1px #21527d,
+    inset 0 -5px 0 rgba(25, 102, 176, 0.2);
 }
 .hud-top {
-  height: 88px; display: flex; justify-content: center; padding: 0;
-  background: linear-gradient(180deg, #071a35 0%, rgba(5, 24, 48, .95) 70%, rgba(4, 18, 36, .2) 100%);
-  border-bottom: 0; box-shadow: none; backdrop-filter: none;
+  height: 88px;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  background: linear-gradient(
+    180deg,
+    #071a35 0%,
+    rgba(5, 24, 48, 0.95) 70%,
+    rgba(4, 18, 36, 0.2) 100%
+  );
+  border-bottom: 0;
+  box-shadow: none;
+  backdrop-filter: none;
 }
-.hud-top::before, .hud-top::after {
-  bottom: 12px; width: 34%; height: 25px; opacity: 1;
-  background: linear-gradient(180deg, transparent 82%, rgba(26, 110, 218, .7) 86%, transparent 96%);
+.hud-top::before,
+.hud-top::after {
+  bottom: 12px;
+  width: 34%;
+  height: 25px;
+  opacity: 1;
+  background: linear-gradient(
+    180deg,
+    transparent 82%,
+    rgba(26, 110, 218, 0.7) 86%,
+    transparent 96%
+  );
   border-bottom: 1px solid #226dc0;
 }
-.hud-top::before { left: 0; transform: skewX(-43deg); transform-origin: bottom left; }
-.hud-top::after { right: 0; transform: skewX(43deg); transform-origin: bottom right; }
+.hud-top::before {
+  left: 0;
+  transform: skewX(-43deg);
+  transform-origin: bottom left;
+}
+.hud-top::after {
+  right: 0;
+  transform: skewX(43deg);
+  transform-origin: bottom right;
+}
 .map-brand {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-  width: 36%; height: 60px; justify-content: center; gap: 0;
-  background: linear-gradient(90deg, transparent, rgba(18, 88, 162, .42), transparent);
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 36%;
+  height: 60px;
+  justify-content: center;
+  gap: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(18, 88, 162, 0.42),
+    transparent
+  );
   border-bottom: 2px solid #2389d5;
   clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
 }
-.map-brand-mark { display: none; }
-.map-brand-copy { text-align: center; }
-.map-brand-copy strong { font-size: clamp(23px, 1.7vw, 34px); letter-spacing: 3px; color: #fff; text-shadow: 0 2px 15px #227aca; }
-.map-brand-copy small { font-size: 10px; letter-spacing: 2.5px; color: #7db9e1; margin-top: 5px; }
-.hud-system-meta { display: contents; }
+.map-brand-mark {
+  display: none;
+}
+.map-brand-copy {
+  text-align: center;
+}
+.map-brand-copy strong {
+  font-size: clamp(23px, 1.7vw, 34px);
+  letter-spacing: 3px;
+  color: #fff;
+  text-shadow: 0 2px 15px #227aca;
+}
+.map-brand-copy small {
+  font-size: 10px;
+  letter-spacing: 2.5px;
+  color: #7db9e1;
+  margin-top: 5px;
+}
+.hud-system-meta {
+  display: contents;
+}
 .hud-time {
-  position: absolute; top: 18px; left: var(--screen-gap); max-width: 29%;
-  padding: 10px 12px; font-size: clamp(12px, .85vw, 17px); color: #eaf6ff;
-  background: rgba(6, 29, 56, .5); border-color: #285478; white-space: normal;
+  position: absolute;
+  top: 18px;
+  left: var(--screen-gap);
+  max-width: 29%;
+  padding: 10px 12px;
+  font-size: clamp(12px, 0.85vw, 17px);
+  color: #eaf6ff;
+  background: rgba(6, 29, 56, 0.5);
+  border-color: #285478;
+  white-space: normal;
 }
-.operator { position: absolute; right: 130px; top: 30px; font-size: 14px; }
-.power-btn { position: absolute; right: var(--screen-gap); top: 20px; height: 36px; }
+.operator {
+  position: absolute;
+  right: 130px;
+  top: 30px;
+  font-size: 14px;
+}
+.power-btn {
+  position: absolute;
+  right: var(--screen-gap);
+  top: 20px;
+  height: 36px;
+}
 .map-nav {
-  position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
-  height: 40px; border: 1px solid #286393; background: rgba(4, 25, 50, .88);
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 40px;
+  border: 1px solid #286393;
+  background: rgba(4, 25, 50, 0.88);
 }
-.map-nav button { min-width: 115px; font-size: 14px; }
-.hud-metric-strip { display: contents; }
+.map-nav button {
+  min-width: 115px;
+  font-size: 14px;
+}
+.hud-metric-strip {
+  display: contents;
+}
 .metric-group {
-  position: absolute; z-index: 20; left: 50%; bottom: 56px; transform: translateX(-50%);
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
   width: calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap));
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 22px 12px 18px; background: linear-gradient(180deg, rgba(15, 67, 126, .8), rgba(3, 23, 47, .86));
-  border: 1px solid #277cb9; border-left: 4px solid #34b9e9; border-right: 4px solid #34b9e9;
-  clip-path: polygon(0 12px, 12px 0, 35% 0, 37% 7px, 63% 7px, 65% 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 22px 12px 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(15, 67, 126, 0.8),
+    rgba(3, 23, 47, 0.86)
+  );
+  border: 1px solid #277cb9;
+  border-left: 4px solid #34b9e9;
+  border-right: 4px solid #34b9e9;
+  clip-path: polygon(
+    0 12px,
+    12px 0,
+    35% 0,
+    37% 7px,
+    63% 7px,
+    65% 0,
+    calc(100% - 12px) 0,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0 calc(100% - 12px)
+  );
 }
-.metric-pill { min-width: 0; padding: 6px 8px; text-align: center; }
-.metric-label { color: #b0cde4; font-size: 13px; }
-.metric-value { color: #79dcff; font-size: clamp(16px, 1.25vw, 25px); line-height: 1.5; }
+.metric-pill {
+  min-width: 0;
+  padding: 6px 8px;
+  text-align: center;
+}
+.metric-label {
+  color: #b0cde4;
+  font-size: 13px;
+}
+.metric-value {
+  color: #79dcff;
+  font-size: clamp(16px, 1.25vw, 25px);
+  line-height: 1.5;
+}
 .metric-actions {
-  position: absolute; z-index: 20; top: 122px; left: var(--screen-gap); width: var(--screen-panel);
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
-  padding: 0 16px 20px; background: linear-gradient(90deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
-  border: 0; border-bottom: 1px solid #193e62;
+  position: absolute;
+  z-index: 20;
+  top: 122px;
+  left: var(--screen-gap);
+  width: var(--screen-panel);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 16px 20px;
+  background: linear-gradient(
+    90deg,
+    rgba(3, 18, 36, 0.94),
+    rgba(4, 22, 43, 0.68)
+  );
+  border: 0;
+  border-bottom: 1px solid #193e62;
 }
-.map-tools-title, .card-title-row, .layer-panel-header {
-  background: linear-gradient(110deg, rgba(17, 68, 133, .9), rgba(9, 39, 79, .4) 72%, transparent);
-  border: 0; border-bottom: 2px solid #24578c;
-  clip-path: polygon(0 0, 100% 0, 96% 55%, 47% 55%, 43% 100%, 0 100%);
+.map-tools-title,
+.card-title-row,
+.layer-panel-header {
+  background: linear-gradient(
+    110deg,
+    rgba(17, 68, 133, 0.9),
+    rgba(9, 39, 79, 0.4) 72%,
+    transparent
+  );
+  border: 0;
+  border-bottom: 2px solid #24578c;
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 0 100%);
 }
-.map-tools-title { grid-column: 1 / -1; margin: 0 -16px 10px; height: 48px; padding: 10px 18px; font-size: 18px; letter-spacing: 2px; }
-.map-tools-title::before { content: 'Ⅱ'; color: #3c9df0; margin-right: 10px; }
-.map-container .metric-actions .btn.hud-btn { min-height: 46px; font-size: 14px; background: linear-gradient(180deg, #0c345c, #061e39); }
-.map-container .metric-actions .btn.hud-btn.active { background: linear-gradient(180deg, #155987, #0a3657); }
-.building-source-switch { grid-column: 1 / -1; height: 42px; padding: 0 12px; }
-.switch-label, .building-source-select { font-size: 13px; }.building-source-select { flex: 1; }
+.map-tools-title {
+  grid-column: 1 / -1;
+  margin: 0 -16px 10px;
+  height: 48px;
+  padding: 10px 18px;
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+.map-tools-title::before {
+  content: "Ⅱ";
+  color: #3c9df0;
+  margin-right: 10px;
+}
+.map-container .metric-actions .btn.hud-btn {
+  min-height: 46px;
+  font-size: 14px;
+  background: linear-gradient(180deg, #0c345c, #061e39);
+}
+.map-container .metric-actions .btn.hud-btn.active {
+  background: linear-gradient(180deg, #155987, #0a3657);
+}
+.building-source-switch {
+  grid-column: 1 / -1;
+  height: 42px;
+  padding: 0 12px;
+}
+.switch-label,
+.building-source-select {
+  font-size: 13px;
+}
+.building-source-select {
+  flex: 1;
+}
 .compact-panel {
-  top: 122px; right: var(--screen-gap); bottom: 54px; width: var(--screen-panel); max-height: none;
-  border: 0; border-bottom: 1px solid #193e62; border-radius: 0;
-  background: linear-gradient(270deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
-  box-shadow: none; backdrop-filter: none;
+  top: 122px;
+  right: var(--screen-gap);
+  bottom: 54px;
+  width: var(--screen-panel);
+  max-height: none;
+  border: 0;
+  border-bottom: 1px solid #193e62;
+  border-radius: 0;
+  background: linear-gradient(
+    270deg,
+    rgba(3, 18, 36, 0.94),
+    rgba(4, 22, 43, 0.68)
+  );
+  box-shadow: none;
+  backdrop-filter: none;
 }
-.card-title-row { min-height: 62px; padding-top: 8px; padding-bottom: 18px; }
-.card-title-row h3 { font-size: 19px; letter-spacing: 2px; }.panel-eyebrow { display: none; }
-.mode-badge { margin-bottom: 8px; }.mode-tip { margin-top: 12px; font-size: 13px; }
-.route-item, .drone-item { background: rgba(8, 36, 65, .65); border: 0; border-bottom: 1px solid #1a4365; padding: 16px 12px; }
-.route-id, .drone-id { color: #b6e8ff; font-size: 15px; }
-.routes-list { max-height: none; }.drone-list .collapsible-body { overflow-y: auto; }
-.compact-panel.is-demo-collapsed { max-height: 230px; }
+.card-title-row {
+  min-height: 62px;
+  padding-top: 8px;
+  padding-bottom: 18px;
+}
+.card-title-row h3 {
+  font-size: 19px;
+  letter-spacing: 2px;
+}
+.panel-eyebrow {
+  display: none;
+}
+.mode-badge {
+  margin-bottom: 8px;
+}
+.mode-tip {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.route-item,
+.drone-item {
+  background: rgba(8, 36, 65, 0.65);
+  border: 0;
+  border-bottom: 1px solid #1a4365;
+  padding: 16px 12px;
+}
+.route-id,
+.drone-id {
+  color: #b6e8ff;
+  font-size: 15px;
+}
+.routes-list {
+  max-height: none;
+}
+.drone-list .collapsible-body {
+  overflow-y: auto;
+}
+.compact-panel.is-demo-collapsed {
+  max-height: 230px;
+}
 .route-layer-panel {
-  top: 410px; left: var(--screen-gap); bottom: 54px; width: var(--screen-panel); max-height: none;
-  border: 0; border-bottom: 1px solid #193e62; border-radius: 0;
-  background: linear-gradient(90deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
-  box-shadow: none; backdrop-filter: none;
+  top: 410px;
+  left: var(--screen-gap);
+  bottom: 54px;
+  width: var(--screen-panel);
+  max-height: none;
+  border: 0;
+  border-bottom: 1px solid #193e62;
+  border-radius: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(3, 18, 36, 0.94),
+    rgba(4, 22, 43, 0.68)
+  );
+  box-shadow: none;
+  backdrop-filter: none;
 }
-.layer-panel-header { min-height: 62px; padding-bottom: 20px; }
-.layer-panel-header > div:first-child span { display: none; }.layer-panel-header h4 { font-size: 18px; letter-spacing: 2px; }
-.layer-item { min-height: 39px; font-size: 14px; }.route-layer-panel > .collapsible-body { min-height: 0; overflow-y: auto; }
-.map-status-bar { height: 34px; background: rgba(2, 15, 30, .94); border-top-color: #194b78; }
-.demo-stage-indicator { bottom: 172px; max-width: calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap)); min-width: 0; width: 370px; }
+.layer-panel-header {
+  min-height: 62px;
+  padding-bottom: 20px;
+}
+.layer-panel-header > div:first-child span {
+  display: none;
+}
+.layer-panel-header h4 {
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+.layer-item {
+  min-height: 39px;
+  font-size: 14px;
+}
+.route-layer-panel > .collapsible-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.map-status-bar {
+  height: 34px;
+  background: rgba(2, 15, 30, 0.94);
+  border-top-color: #194b78;
+}
+.demo-stage-indicator {
+  bottom: 172px;
+  max-width: calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap));
+  min-width: 0;
+  width: 370px;
+}
 @media (max-width: 1400px) {
-  .map-container { --screen-panel: 290px; --screen-gap: 14px; }
-  .metric-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .metric-pill:nth-child(2) { border-right: 0; }
-  .demo-stage-indicator { bottom: 224px; }
-  .operator { display: none; }.map-brand-copy small { font-size: 8px; letter-spacing: 1px; }
+  .map-container {
+    --screen-panel: 290px;
+    --screen-gap: 14px;
+  }
+  .metric-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metric-pill:nth-child(2) {
+    border-right: 0;
+  }
+  .demo-stage-indicator {
+    bottom: 224px;
+  }
+  .operator {
+    display: none;
+  }
+  .map-brand-copy small {
+    font-size: 8px;
+    letter-spacing: 1px;
+  }
 }
 @media (max-width: 960px) {
-  .map-container { --screen-panel: 250px; --screen-gap: 10px; }
-  .hud-top { height: 130px; }.map-brand { top: 8px; width: 96%; height: 50px; }
-  .hud-time { top: 72px; max-width: 65%; width: auto; font-size: 12px; }
-  .power-btn { top: 72px; }.map-nav { display: flex; top: 132px; }
-  .metric-actions, .compact-panel { top: 190px; }.metric-actions { gap: 8px; }
-  .route-layer-panel { top: 460px; bottom: 190px; }
-  .metric-group { width: calc(100% - 24px); bottom: 45px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .compact-panel { bottom: 190px; }.demo-stage-indicator { bottom: 170px; max-width: 90%; }
+  .map-container {
+    --screen-panel: 250px;
+    --screen-gap: 10px;
+  }
+  .hud-top {
+    height: 130px;
+  }
+  .map-brand {
+    top: 8px;
+    width: 96%;
+    height: 50px;
+  }
+  .hud-time {
+    top: 72px;
+    max-width: 65%;
+    width: auto;
+    font-size: 12px;
+  }
+  .power-btn {
+    top: 72px;
+  }
+  .map-nav {
+    display: flex;
+    top: 132px;
+  }
+  .metric-actions,
+  .compact-panel {
+    top: 190px;
+  }
+  .metric-actions {
+    gap: 8px;
+  }
+  .route-layer-panel {
+    top: 460px;
+    bottom: 190px;
+  }
+  .metric-group {
+    width: calc(100% - 24px);
+    bottom: 45px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .compact-panel {
+    bottom: 190px;
+  }
+  .demo-stage-indicator {
+    bottom: 170px;
+    max-width: 90%;
+  }
 }
 @media (max-width: 640px) {
-  .map-container { --screen-panel: calc(50vw - 15px); }
-  .map-brand-copy strong { font-size: 22px; }.hud-time { font-size: 11px; }
-  .metric-actions { padding: 0 8px 10px; grid-template-columns: 1fr; gap: 6px; }
-  .map-tools-title { margin: 0 -8px 0; font-size: 14px; letter-spacing: 0; padding-left: 8px; }
-  .map-container .metric-actions .btn.hud-btn { min-height: 32px; padding: 5px; font-size: 12px; }
-  .building-source-switch { grid-column: 1; padding: 0 4px; }.building-source-select { min-width: 0; width: 80px; }
-  .compact-panel { max-height: none; padding: 0 8px 8px; }.card-title-row { margin: 0 -8px; padding-left: 8px; }.card-title-row h3 { font-size: 14px; letter-spacing: 0; }.mode-badge { display: none; }
-  .route-layer-panel { top: 510px; padding: 0 8px 8px; }.layer-header-actions .btn-small { display: none; }.layer-panel-header h4 { font-size: 14px; }
-  .metric-label { font-size: 11px; }.metric-value { font-size: 14px; }.metric-group { padding: 14px 4px 10px; }
+  .map-container {
+    --screen-panel: calc(50vw - 15px);
+  }
+  .map-brand-copy strong {
+    font-size: 22px;
+  }
+  .hud-time {
+    font-size: 11px;
+  }
+  .metric-actions {
+    padding: 0 8px 10px;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .map-tools-title {
+    margin: 0 -8px 0;
+    font-size: 14px;
+    letter-spacing: 0;
+    padding-left: 8px;
+  }
+  .map-container .metric-actions .btn.hud-btn {
+    min-height: 32px;
+    padding: 5px;
+    font-size: 12px;
+  }
+  .building-source-switch {
+    grid-column: 1;
+    padding: 0 4px;
+  }
+  .building-source-select {
+    min-width: 0;
+    width: 80px;
+  }
+  .compact-panel {
+    max-height: none;
+    padding: 0 8px 8px;
+  }
+  .card-title-row {
+    margin: 0 -8px;
+    padding-left: 8px;
+  }
+  .card-title-row h3 {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  .mode-badge {
+    display: none;
+  }
+  .route-layer-panel {
+    top: 510px;
+    padding: 0 8px 8px;
+  }
+  .layer-header-actions .btn-small {
+    display: none;
+  }
+  .layer-panel-header h4 {
+    font-size: 14px;
+  }
+  .metric-label {
+    font-size: 11px;
+  }
+  .metric-value {
+    font-size: 14px;
+  }
+  .metric-group {
+    padding: 14px 4px 10px;
+  }
 }
 
 /* 收窄两翼并补充运行数据展示 */
@@ -4609,8 +5334,21 @@ onUnmounted(() => {
   --screen-gap: clamp(12px, 1vw, 20px);
 }
 .map-container::after {
-  background: linear-gradient(90deg, rgba(2, 14, 29, .78), transparent 25%, transparent 75%, rgba(2, 14, 29, .78)),
-    linear-gradient(180deg, rgba(2, 14, 29, .58), transparent 22%, transparent 80%, rgba(2, 14, 29, .48));
+  background:
+    linear-gradient(
+      90deg,
+      rgba(2, 14, 29, 0.78),
+      transparent 25%,
+      transparent 75%,
+      rgba(2, 14, 29, 0.78)
+    ),
+    linear-gradient(
+      180deg,
+      rgba(2, 14, 29, 0.58),
+      transparent 22%,
+      transparent 80%,
+      rgba(2, 14, 29, 0.48)
+    );
 }
 .metric-actions {
   top: 122px;
@@ -4622,7 +5360,9 @@ onUnmounted(() => {
   align-content: start;
   overflow-y: auto;
   scrollbar-width: thin;
-  transition: transform .28s ease, opacity .2s ease;
+  transition:
+    transform 0.28s ease,
+    opacity 0.2s ease;
 }
 .metric-actions .metric-group {
   position: static;
@@ -4636,22 +5376,36 @@ onUnmounted(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1px;
   padding: 0;
-  border: 1px solid rgba(48, 124, 181, .36);
+  border: 1px solid rgba(48, 124, 181, 0.36);
   clip-path: none;
-  background: rgba(3, 27, 51, .62);
+  background: rgba(3, 27, 51, 0.62);
 }
 .metric-actions .metric-pill {
   min-height: 60px;
   padding: 9px 6px;
   border: 0;
-  border-right: 1px solid rgba(48, 124, 181, .26);
-  border-bottom: 1px solid rgba(48, 124, 181, .26);
+  border-right: 1px solid rgba(48, 124, 181, 0.26);
+  border-bottom: 1px solid rgba(48, 124, 181, 0.26);
 }
-.metric-actions .metric-pill:nth-child(even) { border-right: 0; }
-.metric-actions .metric-pill:nth-last-child(-n + 2) { border-bottom: 0; }
-.metric-actions .metric-label { margin-bottom: 3px; font-size: 11px; }
-.metric-actions .metric-value { font-size: 18px; line-height: 1.3; }
-.metric-actions .metric-value small { color: #86b4d3; font-size: 10px; font-weight: 400; }
+.metric-actions .metric-pill:nth-child(even) {
+  border-right: 0;
+}
+.metric-actions .metric-pill:nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
+.metric-actions .metric-label {
+  margin-bottom: 3px;
+  font-size: 11px;
+}
+.metric-actions .metric-value {
+  font-size: 18px;
+  line-height: 1.3;
+}
+.metric-actions .metric-value small {
+  color: #86b4d3;
+  font-size: 10px;
+  font-weight: 400;
+}
 .mini-trend {
   grid-column: 1 / -1;
   min-width: 0;
@@ -4665,21 +5419,56 @@ onUnmounted(() => {
   padding-left: 9px;
   border-left: 3px solid #28aee7;
 }
-.mini-section-title strong { color: #d9effd; font-size: 14px; letter-spacing: .5px; }
-.mini-section-title span { color: #658aa5; font-size: 10px; }
-.mini-trend svg { display: block; width: 100%; height: 82px; overflow: visible; }
-.trend-grid { fill: none; stroke: rgba(66, 132, 178, .23); stroke-width: 1; stroke-dasharray: 5 5; }
-.trend-area { fill: url(#trendArea); }
-.trend-line { fill: none; stroke: #39bdf2; stroke-width: 2.3; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 3px rgba(38, 177, 235, .65)); }
-.trend-axis { display: flex; justify-content: space-between; margin-top: 4px; color: #61849f; font-size: 9px; }
+.mini-section-title strong {
+  color: #d9effd;
+  font-size: 14px;
+  letter-spacing: 0.5px;
+}
+.mini-section-title span {
+  color: #658aa5;
+  font-size: 10px;
+}
+.mini-trend svg {
+  display: block;
+  width: 100%;
+  height: 82px;
+  overflow: visible;
+}
+.trend-grid {
+  fill: none;
+  stroke: rgba(66, 132, 178, 0.23);
+  stroke-width: 1;
+  stroke-dasharray: 5 5;
+}
+.trend-area {
+  fill: url(#trendArea);
+}
+.trend-line {
+  fill: none;
+  stroke: #39bdf2;
+  stroke-width: 2.3;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px rgba(38, 177, 235, 0.65));
+}
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  color: #61849f;
+  font-size: 9px;
+}
 .route-layer-panel {
   top: min(579px, calc(58vh + 4px));
   width: var(--screen-panel);
-  transition: transform .28s ease, opacity .2s ease;
+  transition:
+    transform 0.28s ease,
+    opacity 0.2s ease;
 }
 .compact-panel {
   width: var(--screen-panel);
-  transition: transform .28s ease, opacity .2s ease;
+  transition:
+    transform 0.28s ease,
+    opacity 0.2s ease;
 }
 .metric-actions.side-collapsed,
 .route-layer-panel.side-collapsed {
@@ -4700,14 +5489,26 @@ onUnmounted(() => {
   height: 72px;
   padding: 0;
   border: 1px solid #2679b4;
-  background: linear-gradient(180deg, rgba(13, 76, 125, .96), rgba(5, 35, 67, .96));
+  background: linear-gradient(
+    180deg,
+    rgba(13, 76, 125, 0.96),
+    rgba(5, 35, 67, 0.96)
+  );
   color: #76d7ff;
   cursor: pointer;
-  font: 300 28px/1 Arial, sans-serif;
-  box-shadow: 0 0 15px rgba(10, 74, 125, .45);
-  transition: left .28s ease, right .28s ease, background .18s ease;
+  font:
+    300 28px/1 Arial,
+    sans-serif;
+  box-shadow: 0 0 15px rgba(10, 74, 125, 0.45);
+  transition:
+    left 0.28s ease,
+    right 0.28s ease,
+    background 0.18s ease;
 }
-.side-panel-toggle:hover { color: white; background: #12699e; }
+.side-panel-toggle:hover {
+  color: white;
+  background: #12699e;
+}
 .left-toggle {
   left: calc(var(--screen-gap) + var(--screen-panel));
   border-left: 0;
@@ -4718,17 +5519,25 @@ onUnmounted(() => {
   border-right: 0;
   clip-path: polygon(25% 0, 100% 0, 100% 100%, 25% 100%, 0 86%, 0 14%);
 }
-.left-toggle.collapsed { left: 0; }
-.right-toggle.collapsed { right: 0; }
+.left-toggle.collapsed {
+  left: 0;
+}
+.right-toggle.collapsed {
+  right: 0;
+}
 .alarm-table-section {
   margin-top: 16px;
   padding-top: 13px;
-  border-top: 1px solid rgba(48, 116, 166, .28);
+  border-top: 1px solid rgba(48, 116, 166, 0.28);
 }
-.alarm-table-section table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.alarm-table-section table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
 .alarm-table-section th {
   padding: 8px 4px;
-  border-bottom: 1px solid rgba(64, 137, 188, .4);
+  border-bottom: 1px solid rgba(64, 137, 188, 0.4);
   color: #78a9ca;
   font-size: 10px;
   font-weight: 500;
@@ -4736,7 +5545,7 @@ onUnmounted(() => {
 }
 .alarm-table-section td {
   padding: 10px 4px;
-  border-bottom: 1px solid rgba(49, 103, 143, .22);
+  border-bottom: 1px solid rgba(49, 103, 143, 0.22);
   overflow: hidden;
   color: #c8ddea;
   font-size: 11px;
@@ -4744,40 +5553,110 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 .alarm-table-section th:first-child,
-.alarm-table-section td:first-child { width: 38px; }
+.alarm-table-section td:first-child {
+  width: 38px;
+}
 .alarm-table-section th:nth-child(3),
-.alarm-table-section td:nth-child(3) { width: 52px; }
+.alarm-table-section td:nth-child(3) {
+  width: 52px;
+}
 .alarm-table-section th:last-child,
-.alarm-table-section td:last-child { width: 42px; }
-.alarm-level { display: inline-grid; width: 21px; height: 19px; place-items: center; border-radius: 2px; font-style: normal; font-size: 10px; }
-.alarm-level.high { color: #ff8d8d; background: rgba(222, 61, 61, .2); }
-.alarm-level.medium { color: #ffc45f; background: rgba(224, 145, 28, .18); }
-.alarm-level.low { color: #66d7e8; background: rgba(31, 162, 181, .18); }
+.alarm-table-section td:last-child {
+  width: 42px;
+}
+.alarm-level {
+  display: inline-grid;
+  width: 21px;
+  height: 19px;
+  place-items: center;
+  border-radius: 2px;
+  font-style: normal;
+  font-size: 10px;
+}
+.alarm-level.high {
+  color: #ff8d8d;
+  background: rgba(222, 61, 61, 0.2);
+}
+.alarm-level.medium {
+  color: #ffc45f;
+  background: rgba(224, 145, 28, 0.18);
+}
+.alarm-level.low {
+  color: #66d7e8;
+  background: rgba(31, 162, 181, 0.18);
+}
 .demo-stage-indicator {
   bottom: 48px;
-  max-width: min(430px, calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap)));
+  max-width: min(
+    430px,
+    calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap))
+  );
 }
 @media (max-width: 1100px) {
-  .map-container { --screen-panel: 250px; --screen-gap: 10px; }
-  .metric-actions { min-height: 330px; }
-  .map-tools-title { font-size: 15px; }
+  .map-container {
+    --screen-panel: 250px;
+    --screen-gap: 10px;
+  }
+  .metric-actions {
+    min-height: 330px;
+  }
+  .map-tools-title {
+    font-size: 15px;
+  }
 }
 @media (max-width: 960px) {
-  .metric-actions, .compact-panel { top: 190px; }
-  .metric-actions { height: 310px; min-height: 310px; max-height: 310px; }
-  .route-layer-panel { top: 512px; bottom: 46px; }
-  .compact-panel { bottom: 46px; }
-  .side-panel-toggle { top: 58%; }
+  .metric-actions,
+  .compact-panel {
+    top: 190px;
+  }
+  .metric-actions {
+    height: 310px;
+    min-height: 310px;
+    max-height: 310px;
+  }
+  .route-layer-panel {
+    top: 512px;
+    bottom: 46px;
+  }
+  .compact-panel {
+    bottom: 46px;
+  }
+  .side-panel-toggle {
+    top: 58%;
+  }
 }
 @media (max-width: 640px) {
-  .map-container { --screen-panel: calc(50vw - 15px); }
-  .metric-actions { height: 305px; min-height: 305px; padding: 0 7px 9px; }
-  .metric-actions .metric-group { grid-template-columns: 1fr; }
-  .metric-actions .metric-pill { min-height: 48px; border-right: 0; border-bottom: 1px solid rgba(48, 124, 181, .26); }
-  .metric-actions .metric-pill:nth-last-child(-n + 2) { border-bottom: 1px solid rgba(48, 124, 181, .26); }
-  .mini-trend { display: none; }
-  .alarm-table-section th:nth-child(3), .alarm-table-section td:nth-child(3) { display: none; }
-  .side-panel-toggle { width: 24px; height: 58px; font-size: 23px; }
+  .map-container {
+    --screen-panel: calc(50vw - 15px);
+  }
+  .metric-actions {
+    height: 305px;
+    min-height: 305px;
+    padding: 0 7px 9px;
+  }
+  .metric-actions .metric-group {
+    grid-template-columns: 1fr;
+  }
+  .metric-actions .metric-pill {
+    min-height: 48px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(48, 124, 181, 0.26);
+  }
+  .metric-actions .metric-pill:nth-last-child(-n + 2) {
+    border-bottom: 1px solid rgba(48, 124, 181, 0.26);
+  }
+  .mini-trend {
+    display: none;
+  }
+  .alarm-table-section th:nth-child(3),
+  .alarm-table-section td:nth-child(3) {
+    display: none;
+  }
+  .side-panel-toggle {
+    width: 24px;
+    height: 58px;
+    font-size: 23px;
+  }
 }
 
 /* 左侧图表区与紧凑航路图层 */
@@ -4799,9 +5678,13 @@ onUnmounted(() => {
   justify-content: space-around;
   gap: 7px;
   padding: 8px 6px 18px;
-  border-left: 1px solid rgba(61, 125, 170, .28);
-  border-bottom: 1px solid rgba(61, 125, 170, .28);
-  background: repeating-linear-gradient(0deg, transparent 0 23px, rgba(62, 129, 175, .16) 24px);
+  border-left: 1px solid rgba(61, 125, 170, 0.28);
+  border-bottom: 1px solid rgba(61, 125, 170, 0.28);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 23px,
+    rgba(62, 129, 175, 0.16) 24px
+  );
 }
 .bar-chart i {
   position: relative;
@@ -4810,16 +5693,21 @@ onUnmounted(() => {
   min-height: 6px;
   border-radius: 2px 2px 0 0;
   background: linear-gradient(180deg, #48cdf7, #116aa8);
-  box-shadow: 0 0 7px rgba(44, 178, 231, .3);
+  box-shadow: 0 0 7px rgba(44, 178, 231, 0.3);
 }
-.bar-chart i:nth-child(6), .bar-chart i:nth-child(7) { background: linear-gradient(180deg, #63dfc5, #168b89); }
+.bar-chart i:nth-child(6),
+.bar-chart i:nth-child(7) {
+  background: linear-gradient(180deg, #63dfc5, #168b89);
+}
 .bar-chart span {
   position: absolute;
   top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
   color: #6387a1;
-  font: normal 9px/1 Arial, sans-serif;
+  font:
+    normal 9px/1 Arial,
+    sans-serif;
 }
 .route-layer-panel {
   top: auto;
@@ -4827,18 +5715,407 @@ onUnmounted(() => {
   min-height: 0;
   max-height: none;
 }
-.route-layer-panel .layer-panel-header { min-height: 50px; padding-top: 6px; padding-bottom: 13px; }
-.route-layer-panel .layer-list { max-height: none; }
-.route-layer-panel > .collapsible-body { flex: 1; }
+.route-layer-panel .layer-panel-header {
+  min-height: 50px;
+  padding-top: 6px;
+  padding-bottom: 13px;
+}
+.route-layer-panel .layer-list {
+  max-height: none;
+}
+.route-layer-panel > .collapsible-body {
+  flex: 1;
+}
 @media (max-width: 960px) {
-  .metric-actions { top: 190px; bottom: calc(46px + 190px + 12px); height: auto; min-height: 0; max-height: none; }
-  .route-layer-panel { top: auto; bottom: 46px; height: 190px; }
-  .mini-load { display: none; }
+  .metric-actions {
+    top: 190px;
+    bottom: calc(46px + 190px + 12px);
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .route-layer-panel {
+    top: auto;
+    bottom: 46px;
+    height: 190px;
+  }
+  .mini-load {
+    display: none;
+  }
 }
 @media (max-width: 640px) {
-  .demo-control-label { display: none; }
-  .metric-actions { bottom: calc(46px + 170px + 10px); }
-  .route-layer-panel { height: 170px; }
+  .demo-control-label {
+    display: none;
+  }
+  .metric-actions {
+    bottom: calc(46px + 170px + 10px);
+  }
+  .route-layer-panel {
+    height: 170px;
+  }
+}
+
+/* ===== 新增组件：空域占用 / 实时气象 / 通信链路 / 今日任务 ===== */
+.mini-airspace,
+.mini-weather {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+
+.airspace-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 4px 10px;
+}
+
+.airspace-ring {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex: none;
+}
+.airspace-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ring-track {
+  fill: none;
+  stroke: rgba(49, 124, 181, 0.28);
+  stroke-width: 9;
+}
+.ring-value {
+  fill: none;
+  stroke: url(#mv-airspace-grad);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 205 302;
+  filter: drop-shadow(0 0 4px rgba(52, 185, 233, 0.55));
+  animation: ring-in 1.1s ease-out;
+}
+@keyframes ring-in {
+  from {
+    stroke-dasharray: 0 302;
+  }
+}
+.airspace-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.airspace-ring-label strong {
+  font:
+    700 22px/1 Arial,
+    sans-serif;
+  color: #79dcff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 0 8px rgba(52, 185, 233, 0.5);
+}
+.airspace-ring-label small {
+  color: #658aa5;
+  font-size: 10px;
+}
+.airspace-legend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.airspace-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #a9c7de;
+}
+.airspace-legend-row span {
+  flex: 1;
+}
+.airspace-legend-row em {
+  font-style: normal;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  color: #e5f3ff;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 6px currentColor;
+}
+.dot-cyan {
+  background: #34b9e9;
+  color: #34b9e9;
+}
+.dot-amber {
+  background: #f0b14b;
+  color: #f0b14b;
+}
+.dot-red {
+  background: #ef6a6a;
+  color: #ef6a6a;
+}
+
+.weather-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: rgba(48, 124, 181, 0.26);
+  border: 1px solid rgba(48, 124, 181, 0.26);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.weather-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px;
+  background: rgba(4, 27, 51, 0.85);
+  text-align: center;
+}
+.weather-cell span {
+  color: #658aa5;
+  font-size: 10px;
+}
+.weather-cell strong {
+  font:
+    700 17px/1 Arial,
+    sans-serif;
+  color: #9fdcff;
+}
+.weather-cell strong small {
+  font-size: 10px;
+  font-weight: 400;
+  color: #6d93ad;
+  margin-left: 2px;
+}
+
+.signal-section,
+.mission-progress {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(48, 116, 166, 0.28);
+}
+.signal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 4px;
+}
+.signal-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.signal-name {
+  width: 74px;
+  flex: none;
+  color: #a9c7de;
+  font-size: 12px;
+}
+.signal-bars {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 16px;
+}
+.signal-bars i {
+  flex: 1;
+  max-width: 10px;
+  height: 40%;
+  border-radius: 1px;
+  background: rgba(72, 129, 176, 0.35);
+  transition: background 0.2s;
+}
+.signal-bars i:nth-child(2) {
+  height: 55%;
+}
+.signal-bars i:nth-child(3) {
+  height: 70%;
+}
+.signal-bars i:nth-child(4) {
+  height: 85%;
+}
+.signal-bars i:nth-child(5) {
+  height: 100%;
+}
+.signal-bars i.on {
+  background: linear-gradient(180deg, #63dfc5, #168b89);
+  box-shadow: 0 0 5px rgba(53, 205, 169, 0.45);
+}
+.signal-row em {
+  font-style: normal;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  width: 40px;
+  text-align: right;
+  color: #79dcff;
+  font-size: 12px;
+}
+
+.mission-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: rgba(48, 124, 181, 0.26);
+  margin-bottom: 12px;
+  border: 1px solid rgba(48, 124, 181, 0.26);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.mission-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 4px;
+  background: rgba(4, 27, 51, 0.85);
+}
+.mission-stat strong {
+  font:
+    700 20px/1 Arial,
+    sans-serif;
+  color: #79dcff;
+}
+.mission-stat span {
+  color: #658aa5;
+  font-size: 11px;
+}
+.progress-track {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(48, 124, 181, 0.22);
+  overflow: hidden;
+  position: relative;
+}
+.progress-track i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, #116aa8, #48cdf7, #63dfc5);
+  box-shadow: 0 0 8px rgba(52, 185, 233, 0.5);
+  position: relative;
+}
+.progress-track i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: progress-sheen 2.4s ease-in-out infinite;
+}
+@keyframes progress-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (max-width: 640px) {
+  .weather-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .airspace-body {
+    gap: 8px;
+  }
+  .airspace-ring {
+    width: 88px;
+    height: 88px;
+  }
+  .signal-name {
+    width: 62px;
+    font-size: 11px;
+  }
+}
+
+/* ===== 监测模式无人机列表：默认收窄，展开更多组件 ===== */
+.drone-list-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-more {
+  width: auto;
+  min-width: 34px;
+  padding: 0 8px;
+  color: #63dfc5;
+  border-color: rgba(53, 205, 169, 0.5);
+  background: rgba(22, 139, 137, 0.16);
+}
+.btn-more:hover {
+  background: rgba(22, 139, 137, 0.3);
+  border-color: #63dfc5;
+}
+.drone-scroll {
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(53, 160, 214, 0.5) transparent;
+}
+.drone-list-more {
+  padding: 9px 10px;
+  text-align: center;
+  color: #6fd8e8;
+  font-size: 11px;
+  border: 1px dashed rgba(53, 160, 214, 0.4);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.drone-list-more:hover {
+  background: rgba(31, 162, 181, 0.12);
+  border-color: #63dfc5;
+}
+/* 收紧无人机卡片，节省纵向空间 */
+.drone-list .drone-item {
+  padding: 8px 10px;
+  margin-bottom: 7px;
+}
+.drone-list .drone-header {
+  margin-bottom: 5px;
+}
+.drone-list .drone-id {
+  font-size: 12px;
+}
+.drone-list .drone-status {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+.drone-list .drone-info-row {
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+/* ===== 运行模式切换按钮：沿用 metric-pill 外观，仅补交互反馈 ===== */
+.metric-mode-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background 0.18s ease;
+}
+.metric-mode-toggle:hover,
+.metric-mode-toggle:focus-visible {
+  background: rgba(24, 126, 190, 0.22);
 }
 
 /* Cesium 默认样式覆盖 */
