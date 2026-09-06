@@ -34,14 +34,16 @@
       </nav>
       <div class="hud-system-meta">
         <div
-          class="hud-time"
+          :class="['hud-time', { 'is-paused': demoPaused }]"
           role="button"
           tabindex="0"
-          title="播放三段式演示动画"
+          :aria-pressed="demoPaused"
+          :title="demoPaused ? '继续演示动画' : '播放或暂停演示动画'"
           @click="playCinematicDemo"
           @keydown.enter="playCinematicDemo"
           @keydown.space.prevent="playCinematicDemo"
         >
+          <span class="demo-control-label">{{ demoPaused ? "继续" : mode === "demo" && demoStage ? "暂停" : "演示" }}</span>
           {{ dashboardTime }}
         </div>
         <span class="operator"><i></i> 管理员</span>
@@ -49,28 +51,9 @@
       </div>
     </header>
 
-    <section class="hud-metric-strip">
-      <div class="metric-group">
-        <div class="metric-pill">
-          <span class="metric-label">运行模式</span>
-          <span class="metric-value">{{
-            mode === "planning" ? "规划模式" : "监测模式"
-          }}</span>
-        </div>
-        <div class="metric-pill">
-          <span class="metric-label">飞行无人机</span>
-          <span class="metric-value">{{ activeDrones.length }}</span>
-        </div>
-        <div class="metric-pill">
-          <span class="metric-label">{{ routeMetricLabel }}</span>
-          <span class="metric-value">{{ routeMetricCount }}</span>
-        </div>
-        <div class="metric-pill">
-          <span class="metric-label">{{ distanceMetricLabel }}</span>
-          <span class="metric-value">{{ routeMetricDistance }} km</span>
-        </div>
-      </div>
-      <div class="metric-actions">
+    <section class="hud-metric-strip" aria-label="运行概况与地图工具">
+      <div :class="['metric-actions', { 'side-collapsed': leftPanelCollapsed }]">
+        <h3 class="map-tools-title">场景图层控制</h3>
         <button
           :class="['btn', 'hud-btn', { active: showBasemap }]"
           @click="toggleBasemap"
@@ -85,41 +68,60 @@
           {{ tifImageryBtnLabel }}
         </button>
         <button
-          :class="['btn', 'hud-btn', { active: localDemEnabled }]"
-          :disabled="!localDemReady"
-          @click="toggleLocalDem"
-        >
-          {{ localDemBtnLabel }}
-        </button>
-        <button
           v-if="mode === 'planning' && allRoutes.length > 0"
           class="btn hud-btn danger"
           @click="clearRoute"
         >
           清空航路
         </button>
-        <div class="building-source-switch">
-          <span class="switch-label">建筑</span>
-          <select
-            v-model="selectedBuildingSource"
-            class="building-source-select"
-            @change="onBuildingSourceChange"
-          >
-            <option value="local">本地3DTiles</option>
-            <option value="osm">OSM</option>
-            <option :disabled="!googleApiKeyReady" value="google">
-              Google 3D{{ googleApiKeyReady ? "" : "(需Key)" }}
-            </option>
-          </select>
+        <div class="metric-group">
+          <div class="metric-pill">
+            <span class="metric-label">运行模式</span>
+            <span class="metric-value">{{ mode === "planning" ? "规划" : "监测" }}</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">飞行无人机</span>
+            <span class="metric-value">{{ activeDrones.length }} <small>架</small></span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">{{ routeMetricLabel }}</span>
+            <span class="metric-value">{{ routeMetricCount }}</span>
+          </div>
+          <div class="metric-pill">
+            <span class="metric-label">{{ distanceMetricLabel }}</span>
+            <span class="metric-value">{{ routeMetricDistance }} <small>km</small></span>
+          </div>
         </div>
+        <section class="mini-trend" aria-label="近六小时运行趋势">
+          <div class="mini-section-title"><strong>运行趋势</strong><span>近 6 小时</span></div>
+          <svg viewBox="0 0 300 92" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="trendArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#29b8f2" stop-opacity=".42"/><stop offset="1" stop-color="#29b8f2" stop-opacity="0"/></linearGradient></defs>
+            <path class="trend-grid" d="M0 18H300M0 46H300M0 74H300" />
+            <path class="trend-area" d="M0 76 L42 68 L88 70 L136 49 L184 58 L232 30 L300 20 L300 92 L0 92 Z" />
+            <polyline class="trend-line" points="0,76 42,68 88,70 136,49 184,58 232,30 300,20" />
+          </svg>
+          <div class="trend-axis"><span>14:00</span><span>16:00</span><span>18:00</span><span>20:00</span></div>
+        </section>
+        <section class="mini-load" aria-label="近七日任务架次">
+          <div class="mini-section-title"><strong>任务架次</strong><span>近 7 日</span></div>
+          <div class="bar-chart" aria-hidden="true">
+            <i style="--value: 42%"><span>一</span></i><i style="--value: 58%"><span>二</span></i><i style="--value: 51%"><span>三</span></i><i style="--value: 76%"><span>四</span></i><i style="--value: 64%"><span>五</span></i><i style="--value: 88%"><span>六</span></i><i style="--value: 70%"><span>日</span></i>
+          </div>
+        </section>
       </div>
     </section>
+    <button
+      :class="['side-panel-toggle', 'left-toggle', { collapsed: leftPanelCollapsed }]"
+      :title="leftPanelCollapsed ? '展开左侧栏' : '折叠左侧栏'"
+      @click="leftPanelCollapsed = !leftPanelCollapsed"
+    >{{ leftPanelCollapsed ? "›" : "‹" }}</button>
 
     <aside
       :class="[
         'compact-panel',
         'hud-card',
         'tech-border',
+        { 'side-collapsed': rightPanelCollapsed },
         { 'is-demo-collapsed': mode === 'demo' && droneListCollapsed },
       ]"
     >
@@ -204,11 +206,28 @@
           </div>
         </div>
       </div>
+
+      <section class="alarm-table-section">
+        <div class="mini-section-title"><strong>实时告警</strong><span>今日 4 条</span></div>
+        <table>
+          <thead><tr><th>等级</th><th>事件</th><th>区域</th><th>时间</th></tr></thead>
+          <tbody>
+            <tr><td><i class="alarm-level high">高</i></td><td>低电量告警</td><td>江汉区</td><td>15:42</td></tr>
+            <tr><td><i class="alarm-level medium">中</i></td><td>航线偏移</td><td>武昌区</td><td>15:31</td></tr>
+            <tr><td><i class="alarm-level low">低</i></td><td>信号波动</td><td>洪山区</td><td>15:18</td></tr>
+          </tbody>
+        </table>
+      </section>
     </aside>
+    <button
+      :class="['side-panel-toggle', 'right-toggle', { collapsed: rightPanelCollapsed }]"
+      :title="rightPanelCollapsed ? '展开右侧栏' : '折叠右侧栏'"
+      @click="rightPanelCollapsed = !rightPanelCollapsed"
+    >{{ rightPanelCollapsed ? "‹" : "›" }}</button>
 
     <div
       v-if="routeLayersIndex.length > 0"
-      class="route-layer-panel tech-border"
+      :class="['route-layer-panel', 'tech-border', { 'side-collapsed': leftPanelCollapsed }]"
     >
       <div class="layer-panel-header">
         <div>
@@ -310,6 +329,7 @@ const showBasemap = ref(true);
 let basemapLayer = null;
 let basemapLabelLayer = null;
 let tifImageryLayer = null;
+let tifImageryTransitionFrame = null;
 let localTerrainProvider = null;
 let worldTerrainProvider = null;
 let fallbackTerrainProvider = null;
@@ -329,6 +349,9 @@ const activeDrones = ref([]);
 // 面板折叠状态
 const droneListCollapsed = ref(false);
 const layerPanelCollapsed = ref(false);
+const leftPanelCollapsed = ref(false);
+const rightPanelCollapsed = ref(false);
+const demoPaused = ref(false);
 const dashboardTime = ref("");
 let dashboardClock = null;
 
@@ -892,11 +915,88 @@ const createTifImageryProvider = () => {
   return provider;
 };
 
+const cancelTifImageryTransition = () => {
+  if (tifImageryTransitionFrame !== null) {
+    cancelAnimationFrame(tifImageryTransitionFrame);
+    tifImageryTransitionFrame = null;
+  }
+};
+
+const transitionTifImageryAlpha = (
+  layer,
+  targetAlpha,
+  { duration = 900, onComplete } = {},
+) => {
+  cancelTifImageryTransition();
+
+  const startAlpha = layer.alpha;
+  const startedAt = performance.now();
+  const safeDuration = Math.max(0, duration);
+
+  const finish = () => {
+    layer.alpha = targetAlpha;
+    tifImageryTransitionFrame = null;
+    onComplete?.();
+  };
+
+  if (safeDuration === 0 || startAlpha === targetAlpha) {
+    finish();
+    return;
+  }
+
+  const animate = (now) => {
+    if (!viewer || viewer.isDestroyed() || layer !== tifImageryLayer) {
+      tifImageryTransitionFrame = null;
+      return;
+    }
+
+    const progress = Math.min(1, (now - startedAt) / safeDuration);
+    const easedProgress = 1 - Math.pow(1 - progress, 3);
+    layer.alpha =
+      startAlpha + (targetAlpha - startAlpha) * easedProgress;
+
+    if (progress < 1) {
+      tifImageryTransitionFrame = requestAnimationFrame(animate);
+    } else {
+      finish();
+    }
+  };
+
+  tifImageryTransitionFrame = requestAnimationFrame(animate);
+};
+
+const removeTifImageryLayer = ({ animated = true, duration = 420 } = {}) => {
+  const layer = tifImageryLayer;
+  if (!viewer || !layer) return;
+
+  const removeLayer = () => {
+    if (!viewer || viewer.isDestroyed() || layer !== tifImageryLayer) return;
+    viewer.imageryLayers.remove(layer, true);
+    tifImageryLayer = null;
+  };
+
+  if (animated) {
+    transitionTifImageryAlpha(layer, 0, {
+      duration,
+      onComplete: removeLayer,
+    });
+  } else {
+    cancelTifImageryTransition();
+    removeLayer();
+  }
+};
+
 const mountTifImageryLayer = ({
   flyToBounds = false,
   reason = "加载",
+  transitionDuration = null,
 } = {}) => {
   if (!viewer || !rasterImageryReady.value) return false;
+
+  // 快速重复开关时，先清理仍在淡出中的旧图层，避免留下不可控的叠加层。
+  if (tifImageryLayer) {
+    removeTifImageryLayer({ animated: false });
+  }
 
   const provider = createTifImageryProvider();
   if (!provider) return false;
@@ -908,11 +1008,12 @@ const mountTifImageryLayer = ({
     (rasterConfig.value?.imagery?.renderMode || "binary-mask") ===
     "binary-mask";
 
-  tifImageryLayer.alpha = isBinaryMask
+  const targetAlpha = isBinaryMask
     ? 1
     : Number(rasterConfig.value?.imagery?.alpha) > 0
       ? Number(rasterConfig.value?.imagery?.alpha)
       : 0.8;
+  tifImageryLayer.alpha = 0;
 
   if (isBinaryMask) {
     tifImageryLayer.minificationFilter =
@@ -925,6 +1026,14 @@ const mountTifImageryLayer = ({
     flyToRasterBounds(rasterConfig.value.imagery.bounds);
   }
 
+  transitionTifImageryAlpha(tifImageryLayer, targetAlpha, {
+    duration:
+      transitionDuration ??
+      (Number.isFinite(rasterConfig.value?.imagery?.transitionDuration)
+        ? rasterConfig.value.imagery.transitionDuration
+        : 900),
+  });
+
   addLog(`TIF 影像已${reason}`, "success");
   return true;
 };
@@ -933,10 +1042,7 @@ const toggleTifImagery = () => {
   if (!viewer || !rasterImageryReady.value) return;
 
   if (tifImageryEnabled.value) {
-    if (tifImageryLayer) {
-      viewer.imageryLayers.remove(tifImageryLayer, true);
-      tifImageryLayer = null;
-    }
+    removeTifImageryLayer();
     tifImageryEnabled.value = false;
     addLog("TIF 影像已关闭");
     return;
@@ -1520,7 +1626,7 @@ const loadRouteLayers = async ({ visible = true, sequenceId = null } = {}) => {
             polyline: {
               positions:
                 Cesium.Cartesian3.fromDegreesArrayHeights(degreesArray),
-              width: layer.type === "main" ? 4 : 2.5,
+              width: layer.type === "main" ? 6 : 4,
               material: new Cesium.PolylineGlowMaterialProperty({
                 glowPower: layer.type === "main" ? 0.25 : 0.15,
                 color: color.withAlpha(0.85),
@@ -2056,23 +2162,50 @@ const clearRoute = () => {
 
 const flyToRaceArea = () => {
   if (!viewer) return;
-  viewer.camera.flyTo({
-    destination: Cesium.Cartesian3.fromDegrees(114.24, 30.54, 22000),
-    orientation: {
-      heading: Cesium.Math.toRadians(12),
-      pitch: Cesium.Math.toRadians(-42),
-      roll: 0,
-    },
+  const center = Cesium.Cartesian3.fromDegrees(114.24, 30.54, 0);
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(center, 15000), {
+    offset: new Cesium.HeadingPitchRange(
+      Cesium.Math.toRadians(12),
+      Cesium.Math.toRadians(-42),
+      26000,
+    ),
     duration: 2,
   });
 };
 
+const waitUntilDemoResumed = (sequenceId) =>
+  new Promise((resolve) => {
+    const check = () => {
+      if (mode.value !== "demo" || sequenceId !== demoSequenceId) {
+        resolve(false);
+      } else if (!demoPaused.value) {
+        resolve(true);
+      } else {
+        setTimeout(check, 50);
+      }
+    };
+    check();
+  });
+
 const waitForDemo = (milliseconds, sequenceId) =>
   new Promise((resolve) => {
-    setTimeout(
-      () => resolve(mode.value === "demo" && sequenceId === demoSequenceId),
-      milliseconds,
-    );
+    let remaining = milliseconds;
+    let previousTime = performance.now();
+    const check = () => {
+      if (mode.value !== "demo" || sequenceId !== demoSequenceId) {
+        resolve(false);
+        return;
+      }
+      const now = performance.now();
+      if (!demoPaused.value) remaining -= now - previousTime;
+      previousTime = now;
+      if (remaining <= 0) {
+        resolve(true);
+      } else {
+        setTimeout(check, Math.min(50, remaining));
+      }
+    };
+    setTimeout(check, Math.min(50, milliseconds));
   });
 
 const flyCamera = (options, sequenceId) =>
@@ -2082,24 +2215,93 @@ const flyCamera = (options, sequenceId) =>
       return;
     }
 
-    viewer.camera.flyTo({
-      ...options,
-      complete: () => resolve(sequenceId === demoSequenceId),
-      cancel: () => resolve(false),
-    });
+    let remainingMilliseconds = Math.max(0, (options.duration || 0) * 1000);
+    let flightStartedAt = 0;
+    let settled = false;
+
+    const finish = (completed) => {
+      if (settled) return;
+      settled = true;
+      resolve(completed);
+    };
+
+    const startFlight = async () => {
+      if (demoPaused.value) {
+        const resumed = await waitUntilDemoResumed(sequenceId);
+        if (!resumed) {
+          finish(false);
+          return;
+        }
+      }
+      if (!viewer || sequenceId !== demoSequenceId || mode.value !== "demo") {
+        finish(false);
+        return;
+      }
+
+      flightStartedAt = performance.now();
+      const duration = remainingMilliseconds / 1000;
+      const callbacks = {
+        complete: () => finish(sequenceId === demoSequenceId),
+        cancel: async () => {
+          remainingMilliseconds = Math.max(
+            120,
+            remainingMilliseconds - (performance.now() - flightStartedAt),
+          );
+          if (demoPaused.value && sequenceId === demoSequenceId) {
+            const resumed = await waitUntilDemoResumed(sequenceId);
+            if (resumed) startFlight();
+            else finish(false);
+          } else {
+            finish(false);
+          }
+        },
+      };
+
+      // 指定外接球时用 flyToBoundingSphere，让镜头真正“看向”目标中心；
+      // 否则回退到 destination + orientation 的 flyTo（用于第一视角等场景）。
+      if (options.boundingSphere) {
+        viewer.camera.flyToBoundingSphere(options.boundingSphere, {
+          offset: options.offset,
+          duration,
+          ...callbacks,
+        });
+      } else {
+        viewer.camera.flyTo({
+          ...options,
+          duration,
+          ...callbacks,
+        });
+      }
+    };
+
+    startFlight();
   });
 
 const ensureDemoRiskLayer = () => {
   if (!viewer || !rasterImageryReady.value || tifImageryEnabled.value) return;
 
   try {
-    if (mountTifImageryLayer({ reason: "为演示自动开启" })) {
+    if (
+      mountTifImageryLayer({
+        reason: "为演示自动开启",
+        transitionDuration: 2600,
+      })
+    ) {
       tifImageryEnabled.value = true;
       demoOwnsTifImagery = true;
     }
   } catch (e) {
     addLog(`演示低风险区域加载失败: ${e.message}`, "warning");
   }
+};
+
+const hideDemoRiskLayer = async (sequenceId) => {
+  if (!viewer || !tifImageryLayer) return true;
+
+  tifImageryEnabled.value = false;
+  removeTifImageryLayer({ animated: true, duration: 1000 });
+
+  return waitForDemo(1050, sequenceId);
 };
 
 const focusOnLowRiskArea = async (sequenceId) => {
@@ -2111,14 +2313,16 @@ const focusOnLowRiskArea = async (sequenceId) => {
     return waitForDemo(2100, sequenceId);
   }
 
+  // 以矩形外接球为参照，用 lookAt 式飞行从斜上方完整框住低风险区域。
+  const sphere = Cesium.BoundingSphere.fromRectangle3D(rectangle);
   return flyCamera(
     {
-      destination: rectangle,
-      orientation: {
-        heading: Cesium.Math.toRadians(-8),
-        pitch: Cesium.Math.toRadians(-78),
-        roll: 0,
-      },
+      boundingSphere: sphere,
+      offset: new Cesium.HeadingPitchRange(
+        Cesium.Math.toRadians(-8),
+        Cesium.Math.toRadians(-74),
+        0,
+      ),
       duration: 2.8,
     },
     sequenceId,
@@ -2145,9 +2349,10 @@ const getDemoRouteBoundingSphere = () => {
 
 const revealDemoRouteLayers = async (sequenceId) => {
   showRouteLayers.value = true;
+  // 与环绕一整圈的时长（12000ms）保持一致，让航路网在转完一圈时刚好加载完。
   const layerDelay = Math.max(
-    80,
-    Math.floor(1500 / Math.max(routeLayersIndex.value.length, 1)),
+    150,
+    Math.floor(12000 / Math.max(routeLayersIndex.value.length, 1)),
   );
 
   for (const layer of routeLayersIndex.value) {
@@ -2169,12 +2374,13 @@ const orbitDemoRoutes = (sequenceId, sphere) =>
       return;
     }
 
-    const duration = 6500;
+    const duration = 12000;
     const startHeading = Cesium.Math.toRadians(-35);
-    const headingSweep = Cesium.Math.toRadians(125);
+    const headingSweep = Cesium.Math.TWO_PI;
     const pitch = Cesium.Math.toRadians(-38);
     const range = Cesium.Math.clamp(sphere.radius * 2.25, 6500, 24000);
-    const startedAt = performance.now();
+    let elapsed = 0;
+    let previousTime = performance.now();
     let frameId = null;
     let settled = false;
 
@@ -2202,12 +2408,19 @@ const orbitDemoRoutes = (sequenceId, sphere) =>
         return;
       }
 
-      const progress = Math.min((now - startedAt) / duration, 1);
-      const eased = 0.5 - Math.cos(progress * Math.PI) / 2;
+      const frameDelta = now - previousTime;
+      previousTime = now;
+      if (demoPaused.value) {
+        frameId = requestAnimationFrame(animate);
+        return;
+      }
+      elapsed += frameDelta;
+      const progress = Math.min(elapsed / duration, 1);
+      // 线性插值保证匀速转动，避免缓动导致的忽快忽慢。
       viewer.camera.lookAt(
         sphere.center,
         new Cesium.HeadingPitchRange(
-          startHeading + headingSweep * eased,
+          startHeading + headingSweep * progress,
           pitch,
           range,
         ),
@@ -2230,19 +2443,14 @@ const showDemoRoutesWithOrbit = async (sequenceId) => {
     return sequenceId === demoSequenceId;
   }
 
-  const center = Cesium.Cartographic.fromCartesian(sphere.center);
   const overviewReady = await flyCamera(
     {
-      destination: Cesium.Cartesian3.fromRadians(
-        center.longitude,
-        center.latitude,
+      boundingSphere: sphere,
+      offset: new Cesium.HeadingPitchRange(
+        Cesium.Math.toRadians(-35),
+        Cesium.Math.toRadians(-42),
         Math.max(8500, sphere.radius * 2.2),
       ),
-      orientation: {
-        heading: Cesium.Math.toRadians(-35),
-        pitch: Cesium.Math.toRadians(-42),
-        roll: 0,
-      },
       duration: 1.8,
     },
     sequenceId,
@@ -2299,16 +2507,28 @@ const switchMode = (newMode) => {
 };
 
 const playCinematicDemo = () => {
+  if (mode.value === "demo" && demoStage.value) {
+    demoPaused.value = !demoPaused.value;
+    if (viewer && !viewer.isDestroyed()) {
+      viewer.clock.shouldAnimate = !demoPaused.value;
+      if (demoPaused.value) viewer.camera.cancelFlight();
+    }
+    addLog(demoPaused.value ? "演示动画已暂停" : "演示动画继续播放", "info");
+    return;
+  }
   if (mode.value === "demo") {
     stopDemo({ restoreRiskLayer: true, writeLog: false });
   }
+  demoPaused.value = false;
   mode.value = "demo";
   clearRoute();
   startDemo({ cinematic: true });
 };
 
 const startDemoPanelUpdates = () => {
+  if (demoInterval) clearInterval(demoInterval);
   demoInterval = setInterval(() => {
+    if (demoPaused.value) return;
     activeDrones.value.forEach((d) => {
       d.speed = (12 + Math.random() * 8).toFixed(1);
       d.battery = Math.max(20, d.battery - (Math.random() > 0.7 ? 1 : 0));
@@ -2347,12 +2567,20 @@ const startDemo = async ({ cinematic = false } = {}) => {
   await routeLoadPromise;
   if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
 
+  // 进入第二阶段前，淡出并关闭低风险区域图层。
+  const riskHidden = await hideDemoRiskLayer(sequenceId);
+  if (!riskHidden) return;
+
   demoStage.value = DEMO_STAGES.routes;
   const routeOverviewReady = await showDemoRoutesWithOrbit(sequenceId);
   if (!routeOverviewReady) return;
 
+  // 航路网完整展示 3 秒后再加载无人机。
+  await waitForDemo(3000, sequenceId);
+  if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
+
   createDemoFlights();
-  await waitForDemo(650, sequenceId);
+  await waitForDemo(5000, sequenceId);
   if (sequenceId !== demoSequenceId || mode.value !== "demo") return;
 
   demoStage.value = DEMO_STAGES.cockpit;
@@ -2595,6 +2823,7 @@ const startDemoFirstPerson = (drone, sequenceId) => {
 // 停止监测模式
 const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
   demoSequenceId++;
+  demoPaused.value = false;
   demoStage.value = null;
   if (viewer && !viewer.isDestroyed()) {
     viewer.camera.cancelFlight();
@@ -2642,10 +2871,7 @@ const stopDemo = ({ restoreRiskLayer = true, writeLog = true } = {}) => {
   viewer.clock.shouldAnimate = false;
 
   if (restoreRiskLayer && demoOwnsTifImagery) {
-    if (tifImageryLayer) {
-      viewer.imageryLayers.remove(tifImageryLayer, true);
-      tifImageryLayer = null;
-    }
+    removeTifImageryLayer();
     tifImageryEnabled.value = false;
     demoOwnsTifImagery = false;
   }
@@ -2689,9 +2915,8 @@ onUnmounted(() => {
   if (viewer) {
     if (tifImageryLayer) {
       try {
-        viewer.imageryLayers.remove(tifImageryLayer, true);
+        removeTifImageryLayer({ animated: false });
       } catch (e) {}
-      tifImageryLayer = null;
     }
     viewer.destroy();
   }
@@ -3704,13 +3929,19 @@ onUnmounted(() => {
 }
 
 .hud-time::before {
-  content: "演示";
+  display: none;
+}
+
+.demo-control-label {
+  display: inline-block;
   margin-right: 8px;
   padding-right: 8px;
   border-right: 1px solid rgba(90, 174, 225, 0.35);
   color: #48c5f4;
   font-size: 11px;
 }
+.hud-time.is-paused { border-color: #d49c3d; background: rgba(99, 64, 15, .48); }
+.hud-time.is-paused .demo-control-label { color: #ffd077; }
 
 .hud-time:hover,
 .hud-time:focus-visible {
@@ -4240,6 +4471,374 @@ onUnmounted(() => {
   .map-status-bar span:last-child {
     display: none;
   }
+}
+
+/* 城市运行大屏：中央地图、两翼业务信息、底部运行指标。 */
+.map-container {
+  --screen-panel: clamp(300px, 23vw, 460px);
+  --screen-gap: clamp(16px, 1.4vw, 28px);
+  color: #e5f3ff;
+}
+.hud-background-grid { display: none; }
+.map-container::after {
+  background: linear-gradient(90deg, rgba(2, 14, 29, .86), transparent 32%, transparent 68%, rgba(2, 14, 29, .86)),
+    linear-gradient(180deg, rgba(2, 14, 29, .6), transparent 22%, transparent 78%, rgba(2, 14, 29, .65));
+  box-shadow: inset 0 0 0 1px #21527d, inset 0 -5px 0 rgba(25, 102, 176, .2);
+}
+.hud-top {
+  height: 88px; display: flex; justify-content: center; padding: 0;
+  background: linear-gradient(180deg, #071a35 0%, rgba(5, 24, 48, .95) 70%, rgba(4, 18, 36, .2) 100%);
+  border-bottom: 0; box-shadow: none; backdrop-filter: none;
+}
+.hud-top::before, .hud-top::after {
+  bottom: 12px; width: 34%; height: 25px; opacity: 1;
+  background: linear-gradient(180deg, transparent 82%, rgba(26, 110, 218, .7) 86%, transparent 96%);
+  border-bottom: 1px solid #226dc0;
+}
+.hud-top::before { left: 0; transform: skewX(-43deg); transform-origin: bottom left; }
+.hud-top::after { right: 0; transform: skewX(43deg); transform-origin: bottom right; }
+.map-brand {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  width: 36%; height: 60px; justify-content: center; gap: 0;
+  background: linear-gradient(90deg, transparent, rgba(18, 88, 162, .42), transparent);
+  border-bottom: 2px solid #2389d5;
+  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+}
+.map-brand-mark { display: none; }
+.map-brand-copy { text-align: center; }
+.map-brand-copy strong { font-size: clamp(23px, 1.7vw, 34px); letter-spacing: 3px; color: #fff; text-shadow: 0 2px 15px #227aca; }
+.map-brand-copy small { font-size: 10px; letter-spacing: 2.5px; color: #7db9e1; margin-top: 5px; }
+.hud-system-meta { display: contents; }
+.hud-time {
+  position: absolute; top: 18px; left: var(--screen-gap); max-width: 29%;
+  padding: 10px 12px; font-size: clamp(12px, .85vw, 17px); color: #eaf6ff;
+  background: rgba(6, 29, 56, .5); border-color: #285478; white-space: normal;
+}
+.operator { position: absolute; right: 130px; top: 30px; font-size: 14px; }
+.power-btn { position: absolute; right: var(--screen-gap); top: 20px; height: 36px; }
+.map-nav {
+  position: absolute; top: 88px; left: 50%; transform: translateX(-50%);
+  height: 40px; border: 1px solid #286393; background: rgba(4, 25, 50, .88);
+}
+.map-nav button { min-width: 115px; font-size: 14px; }
+.hud-metric-strip { display: contents; }
+.metric-group {
+  position: absolute; z-index: 20; left: 50%; bottom: 56px; transform: translateX(-50%);
+  width: calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap));
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 22px 12px 18px; background: linear-gradient(180deg, rgba(15, 67, 126, .8), rgba(3, 23, 47, .86));
+  border: 1px solid #277cb9; border-left: 4px solid #34b9e9; border-right: 4px solid #34b9e9;
+  clip-path: polygon(0 12px, 12px 0, 35% 0, 37% 7px, 63% 7px, 65% 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
+}
+.metric-pill { min-width: 0; padding: 6px 8px; text-align: center; }
+.metric-label { color: #b0cde4; font-size: 13px; }
+.metric-value { color: #79dcff; font-size: clamp(16px, 1.25vw, 25px); line-height: 1.5; }
+.metric-actions {
+  position: absolute; z-index: 20; top: 122px; left: var(--screen-gap); width: var(--screen-panel);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  padding: 0 16px 20px; background: linear-gradient(90deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
+  border: 0; border-bottom: 1px solid #193e62;
+}
+.map-tools-title, .card-title-row, .layer-panel-header {
+  background: linear-gradient(110deg, rgba(17, 68, 133, .9), rgba(9, 39, 79, .4) 72%, transparent);
+  border: 0; border-bottom: 2px solid #24578c;
+  clip-path: polygon(0 0, 100% 0, 96% 55%, 47% 55%, 43% 100%, 0 100%);
+}
+.map-tools-title { grid-column: 1 / -1; margin: 0 -16px 10px; height: 48px; padding: 10px 18px; font-size: 18px; letter-spacing: 2px; }
+.map-tools-title::before { content: 'Ⅱ'; color: #3c9df0; margin-right: 10px; }
+.map-container .metric-actions .btn.hud-btn { min-height: 46px; font-size: 14px; background: linear-gradient(180deg, #0c345c, #061e39); }
+.map-container .metric-actions .btn.hud-btn.active { background: linear-gradient(180deg, #155987, #0a3657); }
+.building-source-switch { grid-column: 1 / -1; height: 42px; padding: 0 12px; }
+.switch-label, .building-source-select { font-size: 13px; }.building-source-select { flex: 1; }
+.compact-panel {
+  top: 122px; right: var(--screen-gap); bottom: 54px; width: var(--screen-panel); max-height: none;
+  border: 0; border-bottom: 1px solid #193e62; border-radius: 0;
+  background: linear-gradient(270deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
+  box-shadow: none; backdrop-filter: none;
+}
+.card-title-row { min-height: 62px; padding-top: 8px; padding-bottom: 18px; }
+.card-title-row h3 { font-size: 19px; letter-spacing: 2px; }.panel-eyebrow { display: none; }
+.mode-badge { margin-bottom: 8px; }.mode-tip { margin-top: 12px; font-size: 13px; }
+.route-item, .drone-item { background: rgba(8, 36, 65, .65); border: 0; border-bottom: 1px solid #1a4365; padding: 16px 12px; }
+.route-id, .drone-id { color: #b6e8ff; font-size: 15px; }
+.routes-list { max-height: none; }.drone-list .collapsible-body { overflow-y: auto; }
+.compact-panel.is-demo-collapsed { max-height: 230px; }
+.route-layer-panel {
+  top: 410px; left: var(--screen-gap); bottom: 54px; width: var(--screen-panel); max-height: none;
+  border: 0; border-bottom: 1px solid #193e62; border-radius: 0;
+  background: linear-gradient(90deg, rgba(3, 18, 36, .94), rgba(4, 22, 43, .68));
+  box-shadow: none; backdrop-filter: none;
+}
+.layer-panel-header { min-height: 62px; padding-bottom: 20px; }
+.layer-panel-header > div:first-child span { display: none; }.layer-panel-header h4 { font-size: 18px; letter-spacing: 2px; }
+.layer-item { min-height: 39px; font-size: 14px; }.route-layer-panel > .collapsible-body { min-height: 0; overflow-y: auto; }
+.map-status-bar { height: 34px; background: rgba(2, 15, 30, .94); border-top-color: #194b78; }
+.demo-stage-indicator { bottom: 172px; max-width: calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap)); min-width: 0; width: 370px; }
+@media (max-width: 1400px) {
+  .map-container { --screen-panel: 290px; --screen-gap: 14px; }
+  .metric-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metric-pill:nth-child(2) { border-right: 0; }
+  .demo-stage-indicator { bottom: 224px; }
+  .operator { display: none; }.map-brand-copy small { font-size: 8px; letter-spacing: 1px; }
+}
+@media (max-width: 960px) {
+  .map-container { --screen-panel: 250px; --screen-gap: 10px; }
+  .hud-top { height: 130px; }.map-brand { top: 8px; width: 96%; height: 50px; }
+  .hud-time { top: 72px; max-width: 65%; width: auto; font-size: 12px; }
+  .power-btn { top: 72px; }.map-nav { display: flex; top: 132px; }
+  .metric-actions, .compact-panel { top: 190px; }.metric-actions { gap: 8px; }
+  .route-layer-panel { top: 460px; bottom: 190px; }
+  .metric-group { width: calc(100% - 24px); bottom: 45px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .compact-panel { bottom: 190px; }.demo-stage-indicator { bottom: 170px; max-width: 90%; }
+}
+@media (max-width: 640px) {
+  .map-container { --screen-panel: calc(50vw - 15px); }
+  .map-brand-copy strong { font-size: 22px; }.hud-time { font-size: 11px; }
+  .metric-actions { padding: 0 8px 10px; grid-template-columns: 1fr; gap: 6px; }
+  .map-tools-title { margin: 0 -8px 0; font-size: 14px; letter-spacing: 0; padding-left: 8px; }
+  .map-container .metric-actions .btn.hud-btn { min-height: 32px; padding: 5px; font-size: 12px; }
+  .building-source-switch { grid-column: 1; padding: 0 4px; }.building-source-select { min-width: 0; width: 80px; }
+  .compact-panel { max-height: none; padding: 0 8px 8px; }.card-title-row { margin: 0 -8px; padding-left: 8px; }.card-title-row h3 { font-size: 14px; letter-spacing: 0; }.mode-badge { display: none; }
+  .route-layer-panel { top: 510px; padding: 0 8px 8px; }.layer-header-actions .btn-small { display: none; }.layer-panel-header h4 { font-size: 14px; }
+  .metric-label { font-size: 11px; }.metric-value { font-size: 14px; }.metric-group { padding: 14px 4px 10px; }
+}
+
+/* 收窄两翼并补充运行数据展示 */
+.map-container {
+  --screen-panel: clamp(260px, 18vw, 340px);
+  --screen-gap: clamp(12px, 1vw, 20px);
+}
+.map-container::after {
+  background: linear-gradient(90deg, rgba(2, 14, 29, .78), transparent 25%, transparent 75%, rgba(2, 14, 29, .78)),
+    linear-gradient(180deg, rgba(2, 14, 29, .58), transparent 22%, transparent 80%, rgba(2, 14, 29, .48));
+}
+.metric-actions {
+  top: 122px;
+  width: var(--screen-panel);
+  height: calc(58vh - 132px);
+  min-height: 360px;
+  max-height: 443px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  transition: transform .28s ease, opacity .2s ease;
+}
+.metric-actions .metric-group {
+  position: static;
+  z-index: auto;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  grid-column: 1 / -1;
+  width: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  padding: 0;
+  border: 1px solid rgba(48, 124, 181, .36);
+  clip-path: none;
+  background: rgba(3, 27, 51, .62);
+}
+.metric-actions .metric-pill {
+  min-height: 60px;
+  padding: 9px 6px;
+  border: 0;
+  border-right: 1px solid rgba(48, 124, 181, .26);
+  border-bottom: 1px solid rgba(48, 124, 181, .26);
+}
+.metric-actions .metric-pill:nth-child(even) { border-right: 0; }
+.metric-actions .metric-pill:nth-last-child(-n + 2) { border-bottom: 0; }
+.metric-actions .metric-label { margin-bottom: 3px; font-size: 11px; }
+.metric-actions .metric-value { font-size: 18px; line-height: 1.3; }
+.metric-actions .metric-value small { color: #86b4d3; font-size: 10px; font-weight: 400; }
+.mini-trend {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+.mini-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-left: 9px;
+  border-left: 3px solid #28aee7;
+}
+.mini-section-title strong { color: #d9effd; font-size: 14px; letter-spacing: .5px; }
+.mini-section-title span { color: #658aa5; font-size: 10px; }
+.mini-trend svg { display: block; width: 100%; height: 82px; overflow: visible; }
+.trend-grid { fill: none; stroke: rgba(66, 132, 178, .23); stroke-width: 1; stroke-dasharray: 5 5; }
+.trend-area { fill: url(#trendArea); }
+.trend-line { fill: none; stroke: #39bdf2; stroke-width: 2.3; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 3px rgba(38, 177, 235, .65)); }
+.trend-axis { display: flex; justify-content: space-between; margin-top: 4px; color: #61849f; font-size: 9px; }
+.route-layer-panel {
+  top: min(579px, calc(58vh + 4px));
+  width: var(--screen-panel);
+  transition: transform .28s ease, opacity .2s ease;
+}
+.compact-panel {
+  width: var(--screen-panel);
+  transition: transform .28s ease, opacity .2s ease;
+}
+.metric-actions.side-collapsed,
+.route-layer-panel.side-collapsed {
+  transform: translateX(calc(-100% - var(--screen-gap) - 8px));
+  opacity: 0;
+  pointer-events: none;
+}
+.compact-panel.side-collapsed {
+  transform: translateX(calc(100% + var(--screen-gap) + 8px));
+  opacity: 0;
+  pointer-events: none;
+}
+.side-panel-toggle {
+  position: absolute;
+  top: 50%;
+  z-index: 27;
+  width: 30px;
+  height: 72px;
+  padding: 0;
+  border: 1px solid #2679b4;
+  background: linear-gradient(180deg, rgba(13, 76, 125, .96), rgba(5, 35, 67, .96));
+  color: #76d7ff;
+  cursor: pointer;
+  font: 300 28px/1 Arial, sans-serif;
+  box-shadow: 0 0 15px rgba(10, 74, 125, .45);
+  transition: left .28s ease, right .28s ease, background .18s ease;
+}
+.side-panel-toggle:hover { color: white; background: #12699e; }
+.left-toggle {
+  left: calc(var(--screen-gap) + var(--screen-panel));
+  border-left: 0;
+  clip-path: polygon(0 0, 75% 0, 100% 14%, 100% 86%, 75% 100%, 0 100%);
+}
+.right-toggle {
+  right: calc(var(--screen-gap) + var(--screen-panel));
+  border-right: 0;
+  clip-path: polygon(25% 0, 100% 0, 100% 100%, 25% 100%, 0 86%, 0 14%);
+}
+.left-toggle.collapsed { left: 0; }
+.right-toggle.collapsed { right: 0; }
+.alarm-table-section {
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid rgba(48, 116, 166, .28);
+}
+.alarm-table-section table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.alarm-table-section th {
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(64, 137, 188, .4);
+  color: #78a9ca;
+  font-size: 10px;
+  font-weight: 500;
+  text-align: left;
+}
+.alarm-table-section td {
+  padding: 10px 4px;
+  border-bottom: 1px solid rgba(49, 103, 143, .22);
+  overflow: hidden;
+  color: #c8ddea;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alarm-table-section th:first-child,
+.alarm-table-section td:first-child { width: 38px; }
+.alarm-table-section th:nth-child(3),
+.alarm-table-section td:nth-child(3) { width: 52px; }
+.alarm-table-section th:last-child,
+.alarm-table-section td:last-child { width: 42px; }
+.alarm-level { display: inline-grid; width: 21px; height: 19px; place-items: center; border-radius: 2px; font-style: normal; font-size: 10px; }
+.alarm-level.high { color: #ff8d8d; background: rgba(222, 61, 61, .2); }
+.alarm-level.medium { color: #ffc45f; background: rgba(224, 145, 28, .18); }
+.alarm-level.low { color: #66d7e8; background: rgba(31, 162, 181, .18); }
+.demo-stage-indicator {
+  bottom: 48px;
+  max-width: min(430px, calc(100% - 2 * var(--screen-panel) - 4 * var(--screen-gap)));
+}
+@media (max-width: 1100px) {
+  .map-container { --screen-panel: 250px; --screen-gap: 10px; }
+  .metric-actions { min-height: 330px; }
+  .map-tools-title { font-size: 15px; }
+}
+@media (max-width: 960px) {
+  .metric-actions, .compact-panel { top: 190px; }
+  .metric-actions { height: 310px; min-height: 310px; max-height: 310px; }
+  .route-layer-panel { top: 512px; bottom: 46px; }
+  .compact-panel { bottom: 46px; }
+  .side-panel-toggle { top: 58%; }
+}
+@media (max-width: 640px) {
+  .map-container { --screen-panel: calc(50vw - 15px); }
+  .metric-actions { height: 305px; min-height: 305px; padding: 0 7px 9px; }
+  .metric-actions .metric-group { grid-template-columns: 1fr; }
+  .metric-actions .metric-pill { min-height: 48px; border-right: 0; border-bottom: 1px solid rgba(48, 124, 181, .26); }
+  .metric-actions .metric-pill:nth-last-child(-n + 2) { border-bottom: 1px solid rgba(48, 124, 181, .26); }
+  .mini-trend { display: none; }
+  .alarm-table-section th:nth-child(3), .alarm-table-section td:nth-child(3) { display: none; }
+  .side-panel-toggle { width: 24px; height: 58px; font-size: 23px; }
+}
+
+/* 左侧图表区与紧凑航路图层 */
+.metric-actions {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  bottom: calc(54px + clamp(190px, 24vh, 250px) + 14px);
+}
+.mini-load {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 2px 2px 8px;
+}
+.bar-chart {
+  height: 98px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 7px;
+  padding: 8px 6px 18px;
+  border-left: 1px solid rgba(61, 125, 170, .28);
+  border-bottom: 1px solid rgba(61, 125, 170, .28);
+  background: repeating-linear-gradient(0deg, transparent 0 23px, rgba(62, 129, 175, .16) 24px);
+}
+.bar-chart i {
+  position: relative;
+  width: 11%;
+  height: var(--value);
+  min-height: 6px;
+  border-radius: 2px 2px 0 0;
+  background: linear-gradient(180deg, #48cdf7, #116aa8);
+  box-shadow: 0 0 7px rgba(44, 178, 231, .3);
+}
+.bar-chart i:nth-child(6), .bar-chart i:nth-child(7) { background: linear-gradient(180deg, #63dfc5, #168b89); }
+.bar-chart span {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #6387a1;
+  font: normal 9px/1 Arial, sans-serif;
+}
+.route-layer-panel {
+  top: auto;
+  height: clamp(190px, 24vh, 250px);
+  min-height: 0;
+  max-height: none;
+}
+.route-layer-panel .layer-panel-header { min-height: 50px; padding-top: 6px; padding-bottom: 13px; }
+.route-layer-panel .layer-list { max-height: none; }
+.route-layer-panel > .collapsible-body { flex: 1; }
+@media (max-width: 960px) {
+  .metric-actions { top: 190px; bottom: calc(46px + 190px + 12px); height: auto; min-height: 0; max-height: none; }
+  .route-layer-panel { top: auto; bottom: 46px; height: 190px; }
+  .mini-load { display: none; }
+}
+@media (max-width: 640px) {
+  .demo-control-label { display: none; }
+  .metric-actions { bottom: calc(46px + 170px + 10px); }
+  .route-layer-panel { height: 170px; }
 }
 
 /* Cesium 默认样式覆盖 */

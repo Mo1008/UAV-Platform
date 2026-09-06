@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "GeoTIFF offline pipeline",
-  "updatedAt": "2026-04-15T15:30:00.000Z",
+  "updatedAt": "2026-09-05T00:00:00.000Z",
   "imagery": {
     "available": true,
     "enabledByDefault": false,
@@ -12,7 +12,8 @@
     "maskInvert": true,
     "maskNoDataValue": 3,
     "maskOpacity": 255,
-    "maskColor": "#00ff00",
+    "maskColor": "#13cb06",
+    "transitionDuration": 1500,
     "tilingScheme": "webmercator",
     "minimumLevel": 12,
     "maximumLevel": 18,
