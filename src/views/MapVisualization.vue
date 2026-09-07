@@ -14,7 +14,7 @@
           </svg>
         </span>
         <span class="map-brand-copy">
-          <strong>疆理无人机调空系统</strong>
+          <strong>疆理无人机调控系统</strong>
           <small>LOW-ALTITUDE DIGITAL SUPERVISION</small>
         </span>
       </div>
@@ -707,7 +707,6 @@ const updateDashboardTime = () => {
     `${current.getFullYear()}年${pad(current.getMonth() + 1)}月${pad(current.getDate())}日 ${days[current.getDay()]}`;
 };
 
-// 时间感知的展示数据：趋势轴 / 告警 / 任务架次都跟随当前时间，避免显示未来时间
 const trendAxisLabels = computed(() => {
   const base = now.value;
   const labels = [];
@@ -2715,6 +2714,28 @@ const revealDemoRouteLayers = async (sequenceId) => {
   return sequenceId === demoSequenceId;
 };
 
+// 梯形速度曲线：先由 0 加速、再匀速旋转、最后减速到 0。
+// t 为 0..1 的线性时间进度，返回 0..1 的角度进度。
+// accelRatio / decelRatio 分别控制加速段、减速段占总时长的比例，中间为匀速段。
+const trapezoidalEase = (t, accelRatio = 0.25, decelRatio = 0.25) => {
+  const ta = accelRatio;
+  const td = decelRatio;
+  const tc = Math.max(0, 1 - ta - td);
+  // 总面积（总角度）为 1 时的峰值角速度。
+  const peak = 1 / (ta / 2 + tc + td / 2);
+  if (t < ta) {
+    // 加速段：角速度从 0 线性升到峰值，角度为二次曲线。
+    return (peak * t * t) / (2 * ta);
+  }
+  if (t < ta + tc) {
+    // 匀速段：角速度恒为峰值，角度线性增长。
+    return (peak * ta) / 2 + peak * (t - ta);
+  }
+  // 减速段：角速度从峰值线性降到 0。
+  const remain = 1 - t;
+  return 1 - (peak * remain * remain) / (2 * td);
+};
+
 const orbitDemoRoutes = (sequenceId, sphere) =>
   new Promise((resolve) => {
     if (!viewer || !sphere || sequenceId !== demoSequenceId) {
@@ -2764,11 +2785,12 @@ const orbitDemoRoutes = (sequenceId, sphere) =>
       }
       elapsed += frameDelta;
       const progress = Math.min(elapsed / duration, 1);
-      // 线性插值保证匀速转动，避免缓动导致的忽快忽慢。
+      // 梯形速度曲线：先由 0 加速、再匀速旋转、最后减速到 0。
+      const eased = trapezoidalEase(progress);
       viewer.camera.lookAt(
         sphere.center,
         new Cesium.HeadingPitchRange(
-          startHeading + headingSweep * progress,
+          startHeading + headingSweep * eased,
           pitch,
           range,
         ),
@@ -4902,7 +4924,7 @@ onUnmounted(() => {
     inset 0 -5px 0 rgba(25, 102, 176, 0.2);
 }
 .hud-top {
-  height: 88px;
+  height: 104px;
   display: flex;
   justify-content: center;
   padding: 0;
@@ -4942,11 +4964,11 @@ onUnmounted(() => {
 }
 .map-brand {
   position: absolute;
-  top: 12px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   width: 36%;
-  height: 60px;
+  height: 74px;
   justify-content: center;
   gap: 0;
   background: linear-gradient(
@@ -4981,10 +5003,10 @@ onUnmounted(() => {
 }
 .hud-time {
   position: absolute;
-  top: 18px;
+  top: 25px;
   left: var(--screen-gap);
   max-width: 29%;
-  padding: 10px 12px;
+  padding: 11px 14px;
   font-size: clamp(12px, 0.85vw, 17px);
   color: #eaf6ff;
   background: rgba(6, 29, 56, 0.5);
@@ -4994,18 +5016,18 @@ onUnmounted(() => {
 .operator {
   position: absolute;
   right: 130px;
-  top: 30px;
+  top: 39px;
   font-size: 14px;
 }
 .power-btn {
   position: absolute;
   right: var(--screen-gap);
-  top: 20px;
-  height: 36px;
+  top: 28px;
+  height: 40px;
 }
 .map-nav {
   position: absolute;
-  top: 88px;
+  top: 104px;
   left: 50%;
   transform: translateX(-50%);
   height: 40px;
@@ -5069,7 +5091,7 @@ onUnmounted(() => {
 .metric-actions {
   position: absolute;
   z-index: 20;
-  top: 122px;
+  top: 138px;
   left: var(--screen-gap);
   width: var(--screen-panel);
   display: grid;
@@ -5131,7 +5153,7 @@ onUnmounted(() => {
   flex: 1;
 }
 .compact-panel {
-  top: 122px;
+  top: 138px;
   right: var(--screen-gap);
   bottom: 54px;
   width: var(--screen-panel);
@@ -5399,7 +5421,7 @@ onUnmounted(() => {
     );
 }
 .metric-actions {
-  top: 122px;
+  top: 138px;
   width: var(--screen-panel);
   height: calc(58vh - 132px);
   min-height: 360px;

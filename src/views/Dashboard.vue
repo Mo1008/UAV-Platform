@@ -8,12 +8,7 @@
       <div class="topbar-inner">
         <div class="brand">
           <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 48 48">
-              <path
-                d="M24 5 39 13v11c0 9.6-6.2 16-15 19-8.8-3-15-9.4-15-19V13L24 5Z"
-              />
-              <path d="M14 24h20M18 18l6 6 6-6M24 14v18" />
-            </svg>
+            <img :src="dashboardLogo" alt="" />
           </div>
           <div class="brand-copy">
             <h1>疆理无人机调空系统</h1>
@@ -412,6 +407,7 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import { useDroneStore } from "@/stores/droneStore";
 import { storeToRefs } from "pinia";
 import * as echarts from "echarts";
+import dashboardLogo from "../../参考/logo.jpg";
 
 const droneStore = useDroneStore();
 const {
@@ -928,7 +924,18 @@ onUnmounted(() => {
   --red: #ff6b6b; /* 异常/危险 */
   --border: rgba(130, 165, 210, 0.14); /* 冷蓝倾向边框 */
   --border-strong: rgba(130, 165, 210, 0.26);
-  --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --card-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.1),
+    inset -1px -1px 0 rgba(2, 8, 16, 0.8),
+    0 8px 0 #07111d,
+    0 13px 15px rgba(0, 0, 0, 0.38),
+    0 25px 42px rgba(0, 0, 0, 0.3);
+  --card-shadow-hover:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.12),
+    inset -1px -1px 0 rgba(2, 8, 16, 0.76),
+    0 10px 0 #060f19,
+    0 16px 19px rgba(0, 0, 0, 0.42),
+    0 30px 48px rgba(0, 0, 0, 0.35);
   --font-num: "Inter", "Roboto", "DIN", "Helvetica Neue", Arial, sans-serif;
 
   position: relative;
@@ -989,21 +996,23 @@ onUnmounted(() => {
   flex: none;
 }
 .brand-mark {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 44px;
   display: grid;
   place-items: center;
   flex: none;
-  background: linear-gradient(145deg, #4c8dff, #2f5fb3);
-  border-radius: 8px;
+  padding: 3px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid rgba(130, 165, 210, 0.32);
+  border-radius: 7px;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.28);
 }
-.brand-mark svg {
-  width: 22px;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
 }
 .brand-copy {
   display: flex;
@@ -1239,26 +1248,30 @@ onUnmounted(() => {
 .stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 20px;
+  margin-bottom: 20px;
 }
 .kpi-card {
   position: relative;
   overflow: hidden;
   padding: 18px 20px 16px;
-  background: var(--card);
+  background: linear-gradient(145deg, #1c3149 0%, var(--card) 46%, #0e1928 100%);
   border: 1px solid var(--border);
+  border-top-color: rgba(174, 202, 236, 0.34);
+  border-bottom-color: rgba(4, 11, 20, 0.9);
   border-radius: 10px;
   box-shadow: var(--card-shadow);
   transition:
     background 0.18s,
     transform 0.18s,
-    border-color 0.18s;
+    border-color 0.18s,
+    box-shadow 0.18s;
 }
 .kpi-card:hover {
-  background: var(--card-hover);
-  transform: translateY(-2px);
+  background: linear-gradient(145deg, #1b3048 0%, var(--card-hover) 48%, #122236 100%);
+  transform: translateY(-3px);
   border-color: var(--border-strong);
+  box-shadow: var(--card-shadow-hover);
 }
 /* 顶部强调线 */
 .kpi-card::before {
@@ -1369,8 +1382,8 @@ onUnmounted(() => {
 .hero-grid {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 20px;
+  margin-bottom: 20px;
 }
 .trend-card {
   grid-column: span 8;
@@ -1385,21 +1398,29 @@ onUnmounted(() => {
 .content-grid {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 16px;
+  gap: 20px;
 }
 .panel {
   position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--card);
+  background: linear-gradient(145deg, #1c3149 0%, var(--card) 44%, #0e1928 100%);
   border: 1px solid var(--border);
+  border-top-color: rgba(174, 202, 236, 0.34);
+  border-bottom-color: rgba(4, 11, 20, 0.9);
   border-radius: 10px;
   box-shadow: var(--card-shadow);
-  transition: border-color 0.18s;
+  transform: translateZ(0);
+  transition:
+    border-color 0.18s,
+    transform 0.18s,
+    box-shadow 0.18s;
 }
 .panel:hover {
   border-color: var(--border-strong);
+  transform: translateY(-3px);
+  box-shadow: var(--card-shadow-hover);
 }
 .panel-header {
   display: flex;
@@ -1474,7 +1495,7 @@ onUnmounted(() => {
       rgba(76, 141, 255, 0.045) 42%,
       rgba(20, 42, 66, 0) 72%
     ),
-    var(--card-focus);
+    linear-gradient(145deg, #19344f 0%, var(--card-focus) 46%, #102238 100%);
   border-color: rgba(130, 165, 210, 0.18);
 }
 
